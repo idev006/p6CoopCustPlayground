@@ -59,7 +59,7 @@ const terms = (patch) => run('setTerms', 'เปลี่ยนเงื่อ�
 async function record() { if (await run('record', 'บันทึกแล้ว แบบฟอร์มพร้อมพิมพ์', actor.value)) router.push(`/staff/case/${props.id}/forms`) }
 </script>
 <template>
-  <StaffFrame :request="r" :current="stage" :now="stage ? 'ดูยอดบัญชีและยอดโอนก่อนบันทึก' : 'เทียบตัวเลขลูกค้ากับเอกสารจริงทีละบรรทัด'" :goal="stage ? 'บันทึกและได้เลขที่สัญญา' : 'ยืนยันให้ครบทุกรายการ'">
+  <StaffFrame :request="r" :current="stage" :now="r.record ? 'บันทึกแล้ว ดูยอดบัญชีและยอดโอนย้อนหลังได้' : stage ? 'ดูยอดบัญชีและยอดโอนก่อนบันทึก' : 'เทียบตัวเลขลูกค้ากับเอกสารจริงทีละบรรทัด'" :goal="r.record ? 'พิมพ์แบบฟอร์มให้ลูกค้าเซ็น' : stage ? 'บันทึกและได้เลขที่สัญญา' : 'ยืนยันให้ครบทุกรายการ'">
     <div class="wrap py-6 grid grid-cols-1 lg:grid-cols-[1.7fr_1fr] gap-6 items-start">
       <div class="grid grid-cols-1 gap-6 min-w-0">
         <header>
@@ -85,7 +85,7 @@ async function record() { if (await run('record', 'บันทึกแล้�
             <h2>เงื่อนไขการคำนวณ</h2>
             <div class="grid sm:grid-cols-2 gap-4 mt-3">
               <FieldRow label="วันจ่ายเงินกู้" :hint="`${thaiDate(r.staff.payoutDate)} ใช้คิดดอกเบี้ยปิดสัญญาเก่า`"><DateInput :model-value="r.staff.payoutDate" :min="r.createdAt.slice(0, 10)" :disabled="!reviewing" @update:model-value="terms({ payoutDate: $event })" /></FieldRow>
-              <FieldRow label="ต้องมีหุ้นอย่างน้อย" hint="ใน Excel พบทั้งสองอัตรา เลือกตามระเบียบที่ใช้กับเคสนี้">
+              <FieldRow label="ต้องมีหุ้นอย่างน้อย" :hint="`ลูกค้าคำนวณด้วย ${+(r.input.policy.shareRate * 100).toFixed(2)}% เปลี่ยนที่นี่มีผลกับคำขอนี้เท่านั้น`">
                 <select class="select w-full h-11 text-base" :value="r.staff.shareRate" :disabled="!reviewing" @change="terms({ shareRate: Number($event.target.value) })">
                   <option v-for="x in [...new Set([0.12, 0.15, r.staff.shareRate])].sort()" :key="x" :value="x">{{ +(x * 100).toFixed(2) }}% ของยอดกู้</option>
                 </select>

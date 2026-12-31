@@ -4,10 +4,11 @@ import { useRouter } from 'vue-router'
 import { calculateLoan } from '../../domain/loan.js'
 import { nameOfDebt } from '../../domain/memberFile.js'
 import { STATUS } from '../../domain/workflow.js'
-import { checklistOf, effectiveInput } from '../../application/loanRequests.js'
+import { checklistOf, correctionsOf, effectiveInput } from '../../application/loanRequests.js'
 import { useDraft } from '../../stores/draft.js'
 import { useRequests } from '../../stores/requests.js'
-import { openingText, payText, termText, baht, thaiDateTime } from '../../ui/format.js'
+import { itemText, openingText, payText, termText, baht, thaiDateTime } from '../../ui/format.js'
+import { useToast } from '../../ui/useToast.js'
 import ConfirmDialog from '../../ui/ConfirmDialog.vue'
 import Confetti from '../../ui/Confetti.vue'
 import StageTable from '../../ui/StageTable.vue'
@@ -19,6 +20,7 @@ const props = defineProps({ id: String })
 const router = useRouter()
 const draft = useDraft()
 const requests = useRequests()
+const { attempt } = useToast()
 const r = computed(() => (props.id ? requests.byId(props.id) : requests.rows[0]))
 // ฉลองเฉพาะตอนเพิ่งกดส่ง รีเฟรชแล้วไม่โปรยซ้ำ
 const justSent = ref(!!history.state?.sent)
@@ -29,12 +31,19 @@ const final = computed(() => r.value.record?.result)
 const found = computed(() => (r.value.record ? r.value.record.input.debts.filter((d) => d.byStaff) : r.value.status === 'returned' ? effectiveInput(r.value).debts.filter((d) => d.byStaff) : []))
 const items = computed(() => checklistOf(r.value))
 const flagged = computed(() => items.value.filter((i) => r.value.flagged.includes(i.id)))
+const recalled = computed(() => r.value.status === 'returned' && r.value.history.at(-1).action === 'recall')
+const corrected = computed(() => (r.value.record || r.value.status === 'returned' ? correctionsOf(r.value) : []))
+const say = (c, value) => itemText({ kind: c.kind, value }) || 'ว่าง'
 const compare = computed(() => [
   ['ค่างวดต่อเดือน', 'pay'], ['วงเงินกู้', 'amount'], ['ต้องมีหุ้นรวม', 'requiredShares'], ['ซื้อหุ้นเพิ่ม', 'sharesToBuy'], ['เบี้ยประกันชีวิต', 'premium'], ['ปิดหนี้', 'payoff'], ['คุณได้รับเงิน', 'netCash'], ['เงินเดือนเหลือในสลิป', 'slipLeft'], ['เหลือใช้จริงต่อเดือน', 'pocketLeft'], ['ดอกเบี้ยรวม', 'totalInterest'],
 ])
 const cell = (x, k) => (k === 'pay' ? payText(x) : baht(k === 'payoff' ? x.ownPayoff + x.externalPayoff : x[k]))
 const replace = ref(null)
-const edit = () => { draft.editRequest(r.value); router.push('/me') }
+async function edit() {
+  if (r.value.status === 'submitted' && !(await attempt(() => requests.run('recall', r.value.id, { role: 'customer', name: r.value.input.member.name })))) return
+  draft.editRequest(r.value)
+  router.push('/me')
+}
 const fix = () => (draft.differsFrom(r.value) ? replace.value.open() : edit())
 </script>
 <template>
@@ -51,13 +60,17 @@ const fix = () => (draft.differsFrom(r.value) ? replace.value.open() : edit())
           <Confetti v-if="justSent" />
           <p v-if="justSent" class="mission-won mb-4 rounded-box bg-success text-success-content p-4"><b class="block text-lg font-semibold">ส่งแผนเรียบร้อย</b>นี่คือรุ่นทดลอง คำขออยู่ในเบราว์เซอร์นี้เท่านั้น ยังไม่ถึงสหกรณ์จริง ลองสลับเป็น “เจ้าหน้าที่” ด้านบนเพื่อดูขั้นตอนตรวจต่อได้</p>
           <div class="flex flex-wrap items-center gap-3"><span class="num">{{ r.id }}</span><StatusBadge :status="r.status" /></div>
-          <h1 class="!text-2xl sm:!text-3xl mt-2">{{ STATUS[r.status].customer }}</h1>
+          <h1 class="!text-2xl sm:!text-3xl mt-2">{{ recalled ? 'คุณกำลังแก้คำขอนี้' : STATUS[r.status].customer }}</h1>
           <p v-if="r.record" class="text-lg mt-1">สัญญาเลขที่ <b class="font-semibold num">{{ r.record.contractNo }}</b></p>
           <PathLine vertical class="mt-6" :items="stages" :current="STATUS[r.status].step" />
-          <div v-if="r.status === 'returned'" class="mt-5 rounded-box bg-error text-error-content p-4">
+          <div v-if="r.status === 'submitted'" class="mt-5"><p class="muted">อยากเปลี่ยนตัวเลข แก้ใบเดิมได้จนกว่าเจ้าหน้าที่จะเปิดตรวจ ไม่ต้องส่งใบใหม่</p><button type="button" class="btn btn-soft btn-primary mt-2" :disabled="requests.busy" @click="fix">แก้คำขอนี้</button></div>
+          <p v-else-if="['reviewing', 'verified'].includes(r.status)" class="mt-5 muted">ถ้าอยากเปลี่ยนตัวเลข ให้แจ้งเจ้าหน้าที่ส่งคำขอกลับมา</p>
+          <div v-if="recalled" class="mt-5 rounded-box bg-warning text-warning-content p-4"><p>คำขอยังไม่กลับเข้าคิว แก้เสร็จแล้วต้องกดส่งอีกครั้ง</p><button type="button" class="btn mt-3" @click="fix">แก้ต่อ</button></div>
+          <div v-else-if="r.status === 'returned'" class="mt-5 rounded-box bg-error text-error-content p-4">
             <p class="font-semibold">เจ้าหน้าที่แจ้งว่า</p><p class="whitespace-pre-line">{{ r.returnNote }}</p>
             <p v-if="flagged.length" class="mt-2">จุดที่ต้องดู: {{ flagged.map((f) => f.label).join(', ') }}</p>
             <p v-for="d in found" :key="d.id" class="mt-2 num">เจ้าหน้าที่เพิ่ม {{ nameOfDebt(d) }} {{ baht(d.balance) }} บาท ไว้แล้ว ไม่ต้องกรอกซ้ำ</p>
+            <template v-if="corrected.length"><p class="mt-2">เจ้าหน้าที่แก้ให้แล้ว ไม่ต้องแก้ซ้ำ</p><ul class="num"><li v-for="c in corrected" :key="c.id">{{ c.label }} จาก {{ say(c, c.from) }} เป็น {{ say(c, c.to) }}</li></ul></template>
             <button type="button" class="btn mt-4" @click="fix">แก้ไขแล้วส่งใหม่</button>
           </div>
         </section>
@@ -69,6 +82,7 @@ const fix = () => (draft.differsFrom(r.value) ? replace.value.open() : edit())
             <thead v-if="final" class="text-base-content"><tr><th></th><th class="text-right">ที่ส่งไป</th><th class="text-right">ยืนยันแล้ว</th></tr></thead>
             <tbody><tr v-for="[label, key] in compare" :key="key"><th class="font-normal pl-0">{{ label }}</th><td class="text-right">{{ cell(mine, key) }}</td><td v-if="final" class="text-right font-semibold" :class="{ 'text-warning': cell(final, key) !== cell(mine, key) }">{{ cell(final, key) }}</td></tr></tbody>
           </table>
+          <div v-if="final && corrected.length" class="mt-3"><p class="font-medium">ตัวเลขที่เจ้าหน้าที่แก้ตามเอกสาร</p><ul class="num"><li v-for="c in corrected" :key="c.id">{{ c.label }} จาก {{ say(c, c.from) }} เป็น {{ say(c, c.to) }}</li></ul></div>
           <p v-for="d in final ? found : []" :key="d.id" class="mt-2 num">เจ้าหน้าที่พบหนี้เพิ่ม: {{ nameOfDebt(d) }} คงเหลือ {{ baht(d.balance) }} ส่งเดือนละ {{ baht(d.monthly) }} บาท</p>
           <p v-if="openingText(final ?? mine)" class="mt-2 num">{{ openingText(final ?? mine) }}</p>
         </section>
@@ -80,7 +94,7 @@ const fix = () => (draft.differsFrom(r.value) ? replace.value.open() : edit())
         </section>
         <section class="panel">
           <h2>ความเคลื่อนไหว</h2>
-          <ul class="mt-2"><li v-for="(h, i) in [...r.history].reverse()" :key="i" class="py-2 border-b border-base-300 last:border-0 flex flex-wrap justify-between gap-x-4"><span>{{ h.action === 'submit' ? 'ส่งคำขอ' : h.action === 'resubmit' ? 'ส่งข้อมูลที่แก้แล้ว' : STATUS[h.to].customer }}</span><span class="muted num">{{ thaiDateTime(h.at) }}</span></li></ul>
+          <ul class="mt-2"><li v-for="(h, i) in [...r.history].reverse()" :key="i" class="py-2 border-b border-base-300 last:border-0 flex flex-wrap justify-between gap-x-4"><span>{{ h.action === 'submit' ? 'ส่งคำขอ' : h.action === 'resubmit' ? 'ส่งข้อมูลที่แก้แล้ว' : h.action === 'recall' ? 'คุณขอแก้คำขอ' : STATUS[h.to].customer }}</span><span class="muted num">{{ thaiDateTime(h.at) }}</span></li></ul>
         </section>
         <section v-if="requests.rows.length > 1">
           <h2 class="mb-3">คำขออื่น</h2>

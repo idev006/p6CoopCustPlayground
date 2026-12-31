@@ -2,8 +2,8 @@
 import { round2 } from './money.js'
 import { buildSchedule, installmentDate } from './schedule.js'
 
-/** ค่างวดปัดขึ้น หนี้จึงอาจหมดก่อนครบงวดที่เลือก ช่วงที่แสดงต้องจบที่งวดสุดท้ายจริง */
-export const endedStages = (stages, actualMonths) => (Number.isFinite(actualMonths) ? stages.filter((s) => s.from <= actualMonths).map((s) => (s.to > actualMonths ? { ...s, to: actualMonths, months: actualMonths - s.from + 1 } : s)) : stages)
+/** ค่างวดปัดขึ้น หนี้จึงอาจหมดก่อนครบงวดที่เลือก ช่วงที่แสดงต้องจบที่งวดสุดท้ายจริง (วงเงินว่างระหว่างพิมพ์ยังไม่มีงวดจริง คืนครบทุกช่วง) */
+export const endedStages = (stages, actualMonths) => (actualMonths > 0 ? stages.filter((s) => s.from <= actualMonths).map((s) => (s.to > actualMonths ? { ...s, to: actualMonths, months: actualMonths - s.from + 1 } : s)) : stages)
 
 /** คืน [] เมื่อผ่อนเท่ากันทุกงวด หรือช่วงที่กรอกยังใช้ไม่ได้ */
 export function stageFile(r) {

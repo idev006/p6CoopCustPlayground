@@ -48,23 +48,34 @@ export function termOptions(ctx) {
 
 export const cashTarget = ({ plan }) => (plan.goal === 'cash' ? nn(plan.wantCash) : 0)
 
-const fitAt = (ctx, years) => {
-  const c = { ...ctx, plan: { ...ctx.plan, years, steps: [], premiumOverride: null } } // แผนเทียบใช้แบบเท่ากันทุกงวดเสมอ
-  const amount = smallestLoanFor(c, cashTarget(ctx))
-  if (amount == null) return null
-  const input = { ...c, plan: { ...c.plan, amount } }
+const levelAt = (ctx, years) => ({ ...ctx, plan: { ...ctx.plan, years, steps: [], premiumOverride: null } }) // แผนเทียบใช้แบบเท่ากันทุกงวดเสมอ
+const planWith = (ctx, years, amount) => {
+  const c = levelAt(ctx, years), input = { ...c, plan: { ...c.plan, amount } }
   const r = calculateLoan(input)
   return { years, amount, r, ok: evaluateGates(r, input).every((g) => g.ok) }
 }
+const fitAt = (ctx, years) => {
+  const amount = smallestLoanFor(levelAt(ctx, years), cashTarget(ctx))
+  return amount == null ? null : planWith(ctx, years, amount)
+}
 
-/** ทุกจำนวนปีที่ทำได้ ใช้วงเงินน้อยที่สุดที่พอ แล้วเก็บเฉพาะแผนที่ผ่านทุกเกณฑ์ */
+/** ทุกจำนวนปีที่ทำได้ ใช้วงเงินน้อยที่สุดที่พอ (หรือวงเงินที่ขอ ถ้าไม่ได้ปิดหนี้) แล้วเก็บเฉพาะแผนที่ผ่านทุกเกณฑ์ */
 export function legalPlans(ctx) {
-  const plans = []
-  for (let y = minYearsOf(ctx); y <= maxYearsFor(ctx); y++) {
-    const p = fitAt(ctx, y)
-    if (p?.ok) plans.push(p)
+  const collect = (planAt) => {
+    const plans = []
+    for (let y = minYearsOf(ctx); y <= maxYearsFor(ctx); y++) {
+      const p = planAt(y)
+      if (p?.ok) plans.push(p)
+    }
+    return plans
   }
-  return plans
+  // ไม่ได้กู้ไปปิดหนี้ วงเงินคือสิ่งที่ลูกค้าต้องการ เฉลยเปลี่ยนได้เฉพาะจำนวนงวด ไม่ใช่ลดวงเงินเหลือต่ำสุด
+  const { amount } = ctx.plan
+  if (ctx.plan.goal !== 'cash' && !ctx.debts.some((d) => d.close) && amount >= ctx.policy.minLoan && amount <= ctx.policy.maxLoan) {
+    const same = collect((years) => planWith(ctx, years, amount))
+    if (same.length) return same
+  }
+  return collect((y) => fitAt(ctx, y))
 }
 
 /** ไม่มีแผนไหนผ่านเลยเพราะอะไร คำแนะนำจะได้เป็นทางที่ลองแล้วว่าไปได้จริง: age | cash | debts | goal | none */

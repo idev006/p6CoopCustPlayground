@@ -33,6 +33,11 @@ function dropStale(before, after) {
 }
 export const effectiveInput = (request) => applyChecks(baseInput(request), request.checks)
 
+/** ค่าที่เจ้าหน้าที่แก้จากที่ลูกค้าแจ้ง ลูกค้าต้องรู้ว่าตัวเลขเปลี่ยนเพราะอะไร */
+export const correctionsOf = (request) => checklistOf(request)
+  .filter((i) => !i.staffOnly && i.kind !== 'confirm' && request.checks[i.id]?.done && (request.checks[i.id].value ?? '') !== (i.value ?? ''))
+  .map((i) => ({ id: i.id, label: i.label, kind: i.kind, from: i.value, to: request.checks[i.id].value }))
+
 export function verifyBlockers(request) {
   const out = []
   const left = pendingItems(checklistOf(request), request.checks).length
@@ -117,6 +122,11 @@ export function createLoanRequestService({ requests, coreSystem, clock }) {
       return move(id, 'resubmit', actor, '', { debtNotes, changes: changesBetween(old.input, next.input), input: next.input, staff: next.staff, checks, flagged: [], returnNote: '', version: old.version + 1 })
     },
 
+    /** ลูกค้าดึงคำขอกลับมาแก้เองได้ จนกว่าเจ้าหน้าที่จะเปิดตรวจ จึงไม่ต้องส่งคำขอซ้ำ */
+    async recall(id, actor) {
+      if ((await load(id)).status !== 'submitted') throw new Error('เจ้าหน้าที่เปิดตรวจแล้ว ให้แจ้งเจ้าหน้าที่ส่งคำขอกลับมา')
+      return move(id, 'recall', actor, '', { returnNote: 'ลูกค้าขอแก้คำขอเอง', flagged: [] })
+    },
     startReview: (id, actor) => move(id, 'startReview', actor),
     reopen: (id, actor) => move(id, 'reopen', actor),
     setCheck: (id, itemId, check) => patchReview(id, (r) => {

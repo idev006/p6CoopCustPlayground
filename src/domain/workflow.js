@@ -10,6 +10,7 @@ export const STATUS = {
 const TRANSITIONS = {
   startReview: { from: ['submitted'], to: 'reviewing', by: 'staff' },
   returnToCustomer: { from: ['reviewing'], to: 'returned', by: 'staff' },
+  recall: { from: ['submitted'], to: 'returned', by: 'customer' }, // ลูกค้าขอแก้เองก่อนเจ้าหน้าที่เปิดตรวจ
   resubmit: { from: ['returned'], to: 'submitted', by: 'customer' },
   verify: { from: ['reviewing'], to: 'verified', by: 'staff' },
   reopen: { from: ['verified'], to: 'reviewing', by: 'staff' },

@@ -115,9 +115,9 @@ export const useDraft = defineStore('draft', () => {
     const s = samples().find((x) => x.id === id)
     begin({ member: s.member, debts: s.debts, plan: { goal: s.goal, wantCash: s.wantCash ?? 50000, amount: s.amount, years: s.years } })
   }
-  const startBlank = () => begin({ member: emptyMember(), debts: [], plan: {}, answers: 0 })
+  const startBlank = () => begin({ member: emptyMember(), debts: [], plan: { start: 'fit' }, answers: 0 })
   /** ต่อจากหน้าถามเร็ว: ช่องที่กรอกแล้วติดมาด้วย ที่เหลือถามต่อ */
-  const startFrom = ({ member: m, debts: d, plan: p }) => begin({ member: m, debts: d, plan: p, answers: 0 })
+  const startFrom = ({ member: m, debts: d, plan: p }) => begin({ member: m, debts: d, plan: { ...p, start: 'keep' }, answers: 0 })
   /** แผนที่เล่นอยู่ต่างจากคำขอนี้ไหม ต่าง = ต้องถามก่อนแทนที่ */
   const differsFrom = (r) => {
     if (!started.value || editingId.value === r.id) return false
@@ -130,6 +130,8 @@ export const useDraft = defineStore('draft', () => {
   async function clear() { begin({ member: emptyMember(), debts: [], plan: {}, answers: 0 }); started.value = false; await draftRepo.clear() }
 
   const addDebt = (type) => debts.value.push({ id: `d${Date.now()}`, type, lender: '', balance: null, monthly: 0, shareOffset: 0, lastPaidDate: type.startsWith('own') ? endOfLastMonth() : null, close: true })
+  /** แตะชนิดผิดแก้ได้ ไม่ต้องลบแล้วกรอกใหม่ */
+  const setDebtType = (d, type) => Object.assign(d, { type, shareOffset: 0, lastPaidDate: type.startsWith('own') ? d.lastPaidDate ?? endOfLastMonth() : null })
   const removeDebt = (id) => { debts.value = debts.value.filter((d) => d.id !== id) }
 
   function suggest(kind) {
@@ -144,6 +146,22 @@ export const useDraft = defineStore('draft', () => {
     plan.value.years = max
     resetHistory()
     return max * 12
+  }
+  /**
+   * เปิดหน้าลองเล่นครั้งแรก: เริ่มจากแผนที่ตรงกับสิ่งที่ลูกค้าบอกมา ไม่ใช่ค่ากลางที่เงินขาดหรือภารกิจที่ชวนลดวงเงิน
+   * fit = ยังไม่เคยเลือกวงเงิน, keep = เลือกวงเงินจากหน้าถามเร็วแล้ว คืนวงเงินใหม่ถ้าระบบตั้งให้
+   */
+  function firstLook() {
+    const { start } = plan.value
+    if (!start) return null
+    delete plan.value.start
+    const closing = debts.value.some((d) => d.close)
+    const s = start === 'fit' && closing ? suggestPlan(input.value, 'fit') : null
+    if (s && !s.issue) plan.value.amount = s.amount
+    const cash = Math.floor(result.value.netCash / 1000) * 1000
+    if (!s && cash > 0) Object.assign(plan.value, { goal: 'cash', wantCash: cash })
+    resetHistory()
+    return s && !s.issue ? s.amount : null
   }
   function keepPlan() {
     const key = (s) => JSON.stringify([s.plan, s.debts])
@@ -187,5 +205,5 @@ export const useDraft = defineStore('draft', () => {
   }
 
   return { started, member, debts, plan, saved, editingId, answered, past, input, result, gates, passed, board, move, moveNo, terms, errors, ready, savedResults,
-    samples, startSample, startBlank, startFrom, differsFrom, editRequest, clear, addDebt, removeDebt, suggest, fitAge, hold, undo, resetHistory, keepPlan, usePlan, dropPlan, load }
+    samples, startSample, startBlank, startFrom, differsFrom, editRequest, clear, addDebt, setDebtType, removeDebt, suggest, fitAge, firstLook, hold, undo, resetHistory, keepPlan, usePlan, dropPlan, load }
 })

@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useDraft } from '../../stores/draft.js'
+import { useQuick } from '../../stores/quick.js'
 import { useRequests } from '../../stores/requests.js'
 import { useSession } from '../../stores/session.js'
 import { useToast } from '../../ui/useToast.js'
@@ -13,6 +14,7 @@ import { flowOf } from '../../ui/flow.js'
 
 const router = useRouter()
 const draft = useDraft()
+const quick = useQuick()
 const session = useSession()
 const requests = useRequests()
 const { show } = useToast()
@@ -37,7 +39,7 @@ function start(id) {
 }
 function resume() { session.enter('customer'); router.push(draft.ready ? '/play' : '/me') }
 function staff() { session.enter('staff'); router.push('/staff') }
-async function clearAll() { await requests.clearAll(); await draft.clear(); show('ล้างคำขอและร่างทั้งหมดแล้ว') }
+async function clearAll() { await requests.clearAll(); await draft.clear(); quick.reset(); show('ล้างคำขอและร่างทั้งหมดแล้ว') }
 </script>
 <template>
   <section class="bg-[#2b2860] text-white">
@@ -50,7 +52,7 @@ async function clearAll() { await requests.clearAll(); await draft.clear(); show
           <button v-if="draft.started" type="button" class="btn btn-accent btn-lg" @click="resume">{{ draft.ready ? 'เล่นแผนเดิมต่อ' : 'ตอบคำถามต่อ' }}</button>
           <button type="button" class="btn btn-lg btn-outline text-white border-white/60 hover:bg-white/12 hover:border-white" :class="{ 'order-3': draft.started }" @click="ask()">{{ draft.started ? 'เริ่มใหม่ด้วยข้อมูลของฉัน' : 'เริ่มด้วยข้อมูลของฉัน' }}</button>
         </div>
-        <router-link v-if="returned" :to="`/track/${returned.id}`" class="mt-4 flex items-center gap-2 rounded-lg bg-warning text-warning-content p-3 font-medium"><Icon name="pin" />คำขอ {{ returned.id }} ถูกส่งกลับ แตะดูว่าต้องแก้อะไร</router-link>
+        <router-link v-if="returned" :to="`/track/${returned.id}`" class="mt-4 flex items-center gap-2 rounded-lg bg-warning text-warning-content p-3 font-medium"><Icon name="pin" />{{ returned.history.at(-1).action === 'recall' ? `คำขอ ${returned.id} ยังแก้ไม่เสร็จ แตะเพื่อทำต่อ` : `คำขอ ${returned.id} ถูกส่งกลับ แตะดูว่าต้องแก้อะไร` }}</router-link>
         <router-link v-if="requests.rows.length" to="/track" class="inline-flex items-center gap-1.5 min-h-11 mt-3 underline underline-offset-4"><Icon name="pin" />ดูคำขอที่ส่งไปแล้ว {{ requests.rows.length }} ใบ</router-link>
       </div>
       <CoinFlow :flow="demoFlow" :total="1000000" />

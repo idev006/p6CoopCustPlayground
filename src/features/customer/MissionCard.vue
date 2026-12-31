@@ -25,6 +25,8 @@ const status = computed(() => {
   const gap = baht(m.value.gap)
   return { lighter: `ยังเบาได้อีกเดือนละ ${gap} บาท`, cheap: `ยังประหยัดได้อีก ${gap} บาท`, cash: `ได้เงินครบแล้ว แต่กู้เกินที่ใช้ ${gap} บาท` }[goal.value]
 })
+// เฉลยอาจลดเงินที่ลูกค้าตั้งใจกู้ ต้องบอกก่อนกด
+const cut = computed(() => { const p = m.value.plan; return !m.value.done && p && draft.plan.amount - p.amount >= 10000 ? p.amount : 0 })
 const tradeOff = computed(() => {
   if (!m.value.done || m.value.tradeOff < 1) return ''
   return goal.value === 'cheap' ? `แลกกับจ่ายต่อเดือนสูงกว่าแผนเบาสุด ${baht(m.value.tradeOff)} บาท` : `แลกกับจ่ายรวมมากกว่าแผนประหยัดสุด ${baht(m.value.tradeOff)} บาท`
@@ -47,6 +49,7 @@ const tradeOff = computed(() => {
       <p v-if="tradeOff" class="num">{{ tradeOff }}</p>
       <p v-if="goal === 'cheap' && draft.result.staying.length" class="text-sm">ยังไม่รวมดอกเบี้ยของหนี้ {{ draft.result.staying.length }} ก้อนที่ไม่ได้ปิด บัตรเครดิตมักแพงกว่าเงินกู้นี้</p>
       <p v-if="hinting && !m.done && m.hint" class="mt-1">ลอง: {{ m.hint }}</p>
+      <p v-if="cut && !draft.board.blocked" class="mt-1 num">เฉลยจะลดวงเงินจาก {{ baht(draft.plan.amount) }} เหลือ {{ baht(cut) }} บาท{{ goal === 'cash' ? '' : ' ถ้าอยากได้เงินก้อนด้วย เลือก “ได้เงินก้อน”' }}</p>
       <div v-if="!m.done && !draft.board.blocked" class="flex flex-wrap gap-2 mt-2">
         <button v-if="!hinting" type="button" class="btn btn-primary" @click="hinting = true">ขอคำใบ้</button>
         <button type="button" class="btn btn-ghost" @click="draft.suggest(goal)">ดูเฉลย</button>

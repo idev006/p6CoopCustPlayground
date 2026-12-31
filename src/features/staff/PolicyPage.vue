@@ -9,7 +9,7 @@ const store = usePolicy()
 const { show } = useToast()
 const read = () => Object.fromEntries(POLICY_FIELDS.map((f) => [f.key, f.percent ? round2(store.policy[f.key] * 100) : store.policy[f.key]]))
 const form = reactive(read())
-const tag = { excel: ['พบใน Excel', 'badge-success'], conflict: ['Excel ขัดกันเอง', 'badge-warning'], assumed: ['สมมติไว้ รอยืนยัน', 'badge-error'] }
+const tag = { excel: ['ตามเอกสารสหกรณ์', 'badge-success'], conflict: ['รอสหกรณ์ยืนยัน', 'badge-warning'], assumed: ['ค่าสมมติ ปรับได้', 'badge-info'] }
 const bad = () => POLICY_FIELDS.some((f) => !f.options && !(form[f.key] > 0 || (f.zeroOk && form[f.key] === 0)) || (f.unit?.startsWith('%') && form[f.key] >= 100)) || form.maxLoan <= store.policy.minLoan || form.maxYears < store.policy.minYears
 async function save() {
   if (bad()) return show(`ทุกช่องต้องมากกว่า 0 ช่อง % ต้องน้อยกว่า 100 วงเงินสูงสุดต้องมากกว่าวงเงินขั้นต่ำ และผ่อนได้นานสุดอย่างน้อย ${store.policy.minYears} ปี`, 'error')

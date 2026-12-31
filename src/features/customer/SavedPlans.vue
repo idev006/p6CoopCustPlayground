@@ -19,14 +19,14 @@ defineExpose({ keep })
       <button type="button" class="btn btn-primary btn-outline" @click="keep">เก็บแผนตอนนี้</button>
     </div>
     <div v-if="draft.saved.length" class="overflow-x-auto mt-4" tabindex="0" aria-label="ตารางเทียบแผน เลื่อนซ้ายขวาได้">
-      <table class="table text-base num">
+      <table class="table text-[0.95rem] sm:text-base num max-sm:[&_:is(th,td)]:px-1.5">
         <thead class="text-base-content"><tr><th class="sticky left-0 bg-base-100"></th><th class="text-right">ตอนนี้</th><th v-for="s in draft.savedResults" :key="s.label" class="text-right">แผน {{ s.label }}</th></tr></thead>
         <tbody>
-          <tr v-for="[label, get] in rows" :key="label"><th class="font-normal sticky left-0 bg-base-100 max-w-32 sm:max-w-none">{{ label }}</th><td class="text-right font-semibold">{{ get(draft.result) }}</td><td v-for="s in draft.savedResults" :key="s.label" class="text-right">{{ get(s.result) }}</td></tr>
+          <tr v-for="[label, get] in rows" :key="label"><th class="font-normal sticky left-0 bg-base-100 max-w-24 sm:max-w-none">{{ label }}</th><td class="text-right font-semibold">{{ get(draft.result) }}</td><td v-for="s in draft.savedResults" :key="s.label" class="text-right">{{ get(s.result) }}</td></tr>
           <tr><th class="font-normal sticky left-0 bg-base-100">ผ่านเป้า</th><td class="text-right font-semibold">{{ draft.passed }}/{{ draft.gates.length }}</td><td v-for="s in draft.savedResults" :key="s.label" class="text-right">{{ s.passed }}/{{ s.gateCount }}</td></tr>
           <tr><td></td><td></td><td v-for="s in draft.savedResults" :key="s.label" class="text-right whitespace-nowrap">
-            <button type="button" class="btn btn-sm btn-soft btn-primary" @click="draft.usePlan(s)">ใช้แผนนี้</button>
-            <button type="button" class="btn btn-sm btn-ghost" :aria-label="`ลบแผน ${s.label}`" @click="draft.dropPlan(s.label)">ลบ</button>
+            <button type="button" class="btn btn-sm btn-soft btn-primary" @click="draft.usePlan(s)">ใช้แผน {{ s.label }}</button>
+            <button type="button" class="btn btn-sm btn-ghost" @click="draft.dropPlan(s.label)">ลบ {{ s.label }}</button>
           </td></tr>
         </tbody>
       </table>

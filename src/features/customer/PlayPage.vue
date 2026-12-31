@@ -25,7 +25,10 @@ import SavedPlans from './SavedPlans.vue'
 const draft = useDraft()
 const r = computed(() => draft.result)
 const { show } = useToast()
-onMounted(() => { const n = draft.fitAge(); if (n) show(`ปรับเป็น ${n} งวด นานสุดตามเกณฑ์อายุ`) })
+onMounted(() => { const n = draft.fitAge(); const amount = draft.firstLook()
+  const said = [n && `ปรับเป็น ${n} งวด นานสุดตามเกณฑ์อายุ`, amount && `ตั้งวงเงินไว้ ${baht(amount)} บาท พอปิดหนี้และรายการหัก ปรับได้`].filter(Boolean)
+  if (said.length) show(said.join(' '))
+})
 // เงินขาดกับเงินไม่พอใช้มีบรรทัดของตัวเองแล้ว
 const failing = computed(() => draft.gates.filter((g) => !g.ok && ['salary', 'age'].includes(g.id)))
 const shorter = computed(() => shorterOption(draft.terms, r.value))
@@ -45,6 +48,8 @@ const meterOf = { lighter: 'monthly', cheap: 'cost', cash: 'cash' }
 // เลือกจำนวนงวดเอง = เลิกคงยอดช่วงสุดท้าย
 const pickYears = (y) => { draft.plan.lastAmount = null; draft.plan.years = y }
 const toFuture = () => document.querySelector('#future, [aria-label="กราฟของแผนนี้"]')?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+const detail = ref(null)
+function compare() { tab.value = 'saved'; detail.value.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }) }
 const all = computed(() => draft.passed === draft.gates.length)
 </script>
 <template>
@@ -68,7 +73,7 @@ const all = computed(() => draft.passed === draft.gates.length)
           <button type="button" class="btn btn-accent btn-lg w-full mt-4" @click="toFuture"><Icon name="bars" />ดูวันหมดหนี้และกราฟ</button>
           <MeterBoard class="mt-4" :meters="draft.board.meters" :ok="all" :active="meterOf[draft.plan.goal]" />
         </div>
-        <PlanControls />
+        <PlanControls @compare="compare" />
       </div>
     </section>
     <div class="wrap py-6 grid grid-cols-1 gap-6">
@@ -78,7 +83,7 @@ const all = computed(() => draft.passed === draft.gates.length)
         <h2 class="mb-3">{{ all ? 'แผนนี้ผ่านครบทุกข้อ' : `ผ่านแล้ว ${draft.passed} จาก ${draft.gates.length} ข้อ` }}</h2>
         <GateList :gates="draft.gates" />
       </section>
-      <section class="panel">
+      <section ref="detail" class="panel scroll-mt-4">
         <div role="tablist" aria-label="รายละเอียดของแผน" class="grid grid-cols-4 gap-1 rounded-lg bg-base-200 p-1 mb-5">
           <button v-for="t in tabs" :id="`tab-${t.id}`" :key="t.id" type="button" role="tab" aria-controls="plan-detail" :aria-selected="tab === t.id" class="flex flex-col sm:flex-row items-center justify-center gap-x-2 gap-y-0.5 min-h-12 py-1.5 rounded-md cursor-pointer text-[0.85rem] sm:text-base leading-tight" :class="tab === t.id ? 'bg-base-100 text-primary font-semibold shadow-sm' : 'hover:bg-base-300/60'" @click="tab = t.id"><Icon :name="t.icon" />{{ t.label }}</button>
         </div>
@@ -97,12 +102,12 @@ const all = computed(() => draft.passed === draft.gates.length)
     <StepBar :back="{ to: '/me', label: 'ข้อมูลของฉัน' }">
       <template #top><MoveEffect v-if="draft.move && fresh" :key="moveKey" class="move-in pb-2" :move="draft.move" /></template>
       <dl class="flex justify-center gap-3 sm:gap-10 leading-tight">
-        <div><dt class="text-sm muted">{{ r.stages.length > 1 ? 'ค่างวดสูงสุด' : 'ค่างวด' }}</dt><dd class="font-semibold"><TweenNumber :value="r.peakInstallment" /></dd></div>
+        <div><dt class="text-sm muted whitespace-nowrap">{{ r.stages.length > 1 ? 'งวดสูงสุด' : 'ค่างวด' }}</dt><dd class="font-semibold"><TweenNumber :value="r.peakInstallment" /></dd></div>
         <div><dt class="text-sm muted whitespace-nowrap">{{ r.netCash < 0 ? 'เงินขาด' : 'ได้รับเงิน' }}</dt><dd class="font-semibold" :class="{ 'text-error': r.netCash < 0 }"><TweenNumber :value="Math.abs(r.netCash)" /></dd></div>
         <div class="hidden min-[480px]:block"><dt class="text-sm muted">เงินเดือนเหลือ</dt><dd class="font-semibold num">{{ pct(r.slipLeftPct) }}</dd></div>
         <div class="hidden" :class="r.peakInstallment >= 1e5 || Math.abs(r.netCash) >= 1e6 ? 'min-[480px]:block' : 'min-[375px]:block'"><dt class="text-sm muted">ผ่าน</dt><dd class="font-semibold num" :class="all ? 'text-success' : 'text-warning'">{{ draft.passed }}/{{ draft.gates.length }}</dd></div>
       </dl>
-      <template #next><router-link to="/review" class="btn btn-primary">ตรวจและส่ง<Icon name="next" /></router-link></template>
+      <template #next><router-link to="/review" class="btn btn-primary">ตรวจและส่ง<Icon name="next" class="max-[374px]:hidden" /></router-link></template>
     </StepBar>
   </CustomerFrame>
 </template>

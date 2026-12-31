@@ -15,6 +15,7 @@ import MissionCard from './MissionCard.vue'
 import { useKeepPlan } from './useKeepPlan.js'
 import RateAndPremium from './RateAndPremium.vue'
 import StageEditor from './StageEditor.vue'
+defineEmits(['compare'])
 const draft = useDraft()
 const { policy } = usePolicy()
 const { show } = useToast()
@@ -65,6 +66,7 @@ function fit() {
       <button type="button" class="btn btn-soft btn-primary" @click="fit"><Icon name="sliders" />กู้แค่พอดี</button>
       <button type="button" class="btn btn-ghost" :disabled="!draft.past.length" @click="draft.undo()"><Icon name="undo" />เลิกทำ</button>
       <button type="button" class="btn btn-ghost" @click="keep"><Icon name="bookmark" />เก็บแผนนี้</button>
+      <button v-if="draft.saved.length" type="button" class="btn btn-ghost" @click="$emit('compare')"><Icon name="table" />เทียบ {{ draft.saved.length }} แผนที่เก็บ</button>
     </div>
   </div>
 </template>

@@ -38,6 +38,7 @@ const next = () => (draft.started ? replace.value.open() : go())
           <label for="q-amount" class="block font-medium mb-1">ยอดกู้</label>
           <MoneyInput id="q-amount" v-model="f.amount" :min="policy.minLoan" :max="policy.maxLoan" />
           <input v-model.number="f.amount" type="range" :min="policy.minLoan" :max="policy.maxLoan" step="10000" class="range range-primary w-full mt-3" aria-label="เลื่อนปรับยอดกู้" />
+          <div class="flex justify-between text-sm muted num"><span>{{ baht(policy.minLoan) }}</span><span>{{ baht(policy.maxLoan) }}</span></div>
         </div>
         <fieldset>
           <legend class="font-medium mb-1">การผ่อน</legend>

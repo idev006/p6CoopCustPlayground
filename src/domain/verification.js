@@ -60,7 +60,7 @@ export function buildChecklist(input, facts = input) {
     item('confirm.bureau', 'bureau', 'ไม่มีหนี้อื่นนอกจากที่แจ้ง', 'ดูทั้งรายงานและรายการหักในสลิป ถ้าเจอเพิ่มให้กด “เพิ่มหนี้ที่พบ” ก่อน', true, 'confirm'),
     text('guarantor1', 'guarantor', 'ผู้ค้ำคนที่ 1', 'ยืนยันกับผู้ค้ำ', { optional: true }),
     text('guarantor2', 'guarantor', 'ผู้ค้ำคนที่ 2', 'ยืนยันกับผู้ค้ำ', { optional: true }),
-    item('plan.premiumOverride', 'system', 'เบี้ยประกันชีวิตสุทธิ', result.premiumNote ? `ใบคำนวณของสหประกันชีวิต (${result.premiumNote})` : `ตารางเบี้ยแบบ 874: ${result.premiumRate.toFixed(2)} บาทต่อทุน 1,000`, result.premium),
+    item('plan.premiumOverride', 'system', 'เบี้ยประกันชีวิตสุทธิ', result.premiumNote ? `ใบคำนวณของสหประกันชีวิต (${result.premiumNote})` : `ตารางเบี้ยแบบ 874: ${result.premiumGrossRate.toFixed(2)} บาทต่อทุน 1,000${result.premiumDiscount ? ` หักส่วนลดเหลือ ${result.premiumRate.toFixed(2)}` : ''}`, result.premium),
   ]
   const order = Object.keys(DOCS)
   return list.sort((a, b) => order.indexOf(a.doc) - order.indexOf(b.doc))

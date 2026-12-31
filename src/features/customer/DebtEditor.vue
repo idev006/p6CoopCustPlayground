@@ -28,6 +28,7 @@ async function add(type) {
     <fieldset v-for="d in draft.debts" :key="d.id" data-debt-card class="tab-in border-2 border-base-300 rounded-box p-4 pt-2">
       <legend class="px-2 font-semibold">{{ DEBT_TYPES[d.type].label }}</legend>
       <div class="grid sm:grid-cols-2 gap-4">
+        <FieldRow label="ชนิดหนี้"><select class="select w-full h-11 text-base" :value="d.type" @change="draft.setDebtType(d, $event.target.value)"><option v-for="(t, k) in DEBT_TYPES" :key="k" :value="k">{{ t.label }}</option></select></FieldRow>
         <FieldRow v-if="!DEBT_TYPES[d.type].own" label="ชื่อเจ้าหนี้" :error="err(d, 'lender')"><input v-model="d.lender" class="input w-full h-11 text-base" :class="{ 'input-error': err(d, 'lender') }" /></FieldRow>
         <FieldRow label="ยอดคงเหลือ" :error="err(d, 'balance')"><MoneyInput v-model="d.balance" :invalid="!!err(d, 'balance')" /></FieldRow>
         <FieldRow label="ส่งต่อเดือน" :hint="d.balance > 0 && !d.monthly ? 'ยังเป็น 0 ถ้าผ่อนอยู่ให้กรอก ไม่เช่นนั้นจะเทียบกับค่างวดเดิมผิด' : ''"><MoneyInput v-model="d.monthly" /></FieldRow>

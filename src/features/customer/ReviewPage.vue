@@ -81,7 +81,8 @@ async function send() {
     </div>
     <StepBar :back="{ to: '/play', label: 'ลองเล่น' }">
       <p v-if="blocked || !phoneOk || !agreed" class="muted text-right leading-tight">{{ blocked || (!phoneOk && (draft.member.phone ? 'เบอร์โทรยังไม่ถูกต้อง ต้องมี 9–10 หลัก' : 'กรอกเบอร์โทรก่อนส่ง')) || 'ติ๊กยืนยันข้อมูลก่อนส่ง' }}</p>
-      <template #next><button type="button" class="btn btn-primary" :disabled="!agreed || !phoneOk || !!blocked || !draft.plan.payoutDate || requests.busy" @click="send">{{ draft.editingId ? 'ส่งข้อมูลที่แก้แล้ว' : 'ส่งให้เจ้าหน้าที่ตรวจ' }}<Icon name="send" /></button></template>
+      <p v-else-if="waiting" class="text-warning text-right leading-tight">มีคำขอ {{ waiting.id }} รออยู่แล้ว</p>
+      <template #next><button type="button" class="btn btn-primary" :disabled="!agreed || !phoneOk || !!blocked || !draft.plan.payoutDate || requests.busy" @click="send">{{ draft.editingId ? 'ส่งข้อมูลที่แก้แล้ว' : waiting ? 'ส่งเป็นคำขอใหม่' : 'ส่งให้เจ้าหน้าที่ตรวจ' }}<Icon name="send" /></button></template>
     </StepBar>
   </CustomerFrame>
 </template>

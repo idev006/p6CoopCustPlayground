@@ -43,7 +43,7 @@ function save() {
         <button v-if="confirm && !locked" type="button" class="btn" :class="check?.done ? 'btn-success' : 'btn-soft btn-success'" :aria-pressed="!!check?.done" @click="emit('set', { done: true, value: true })">ไม่มีแล้ว</button>
         <span v-else-if="confirm" class="text-success">{{ check?.done ? 'ไม่มีหนี้อื่น' : '' }}</span>
         <template v-else-if="!locked">
-          <button v-if="!(blank && !changed && item.optional && item.staffOnly)" type="button" class="btn" :class="changed ? 'btn-ghost' : check?.done ? 'btn-success' : 'btn-soft btn-success'" :aria-pressed="!!check?.done && !changed" :disabled="blank && !item.optional" @click="emit('set', { done: true, value: item.value })">{{ blank && item.optional ? 'เว้นว่าง' : changed ? 'คืนค่าลูกค้า' : 'ตรง' }}</button>
+          <button v-if="!(blank && !changed && item.optional && item.staffOnly)" type="button" class="btn" :class="changed ? 'btn-ghost' : check?.done ? 'btn-success' : 'btn-soft btn-success'" :aria-pressed="!!check?.done && !changed" :disabled="blank && !item.optional" @click="emit('set', { done: true, value: item.value })">{{ blank && item.optional ? (changed ? 'ล้างค่าที่เติม' : 'เว้นว่าง') : changed ? 'คืนค่าลูกค้า' : 'ตรง' }}</button>
           <button type="button" class="btn" :class="changed ? 'btn-warning' : 'btn-soft'" @click="edit">{{ blank && !changed ? 'เติมค่า' : 'แก้ค่า' }}</button>
           <button v-if="!item.staffOnly" type="button" class="btn" :class="flagged ? 'btn-error' : 'btn-ghost'" :aria-pressed="flagged" @click="emit('flag')">ให้ลูกค้าแก้</button>
         </template>

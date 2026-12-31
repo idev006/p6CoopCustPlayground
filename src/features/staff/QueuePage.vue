@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { useRequests } from '../../stores/requests.js'
 import { termText, baht, thaiDateTime } from '../../ui/format.js'
+import { arabicDigits } from '../../domain/digits.js'
 import StatusBadge from '../../ui/StatusBadge.vue'
 const requests = useRequests()
 const filter = ref('todo')
@@ -12,8 +13,10 @@ const groups = {
   recorded: { label: 'บันทึกแล้ว', has: ['recorded'] },
 }
 const count = (g) => requests.rows.filter((r) => g.has.includes(r.status)).length
+// เบอร์มีขีดหรือไม่มี เลขไทยหรืออารบิก ต้องหาเจอเหมือนกัน
+const key = (s) => arabicDigits(s).toLowerCase().replace(/[\s-]/g, '')
 const rows = computed(() => requests.rows
-  .filter((r) => groups[filter.value].has.includes(r.status) && `${r.id} ${r.input.member.name} ${r.input.member.unit} ${r.input.member.memberNo} ${r.input.member.phone}`.toLowerCase().includes(q.value.trim().toLowerCase()))
+  .filter((r) => groups[filter.value].has.includes(r.status) && [r.id, r.input.member.name, r.input.member.unit, r.input.member.memberNo, r.input.member.phone].some((v) => key(v).includes(key(q.value))))
   .sort((a, b) => a.createdAt.localeCompare(b.createdAt)))
 const resentAt = (r) => r.history.findLast((h) => h.action === 'resubmit')?.at
 const next = { submitted: 'เปิดตรวจ', reviewing: 'ตรวจต่อ', verified: 'บันทึกลงระบบ', returned: 'ดูคำขอ', recorded: 'ดูแบบฟอร์ม' }
@@ -25,7 +28,7 @@ const next = { submitted: 'เปิดตรวจ', reviewing: 'ตรวจ�
       <div role="tablist" class="tabs tabs-box bg-base-300">
         <button v-for="(g, k) in groups" :key="k" role="tab" type="button" class="tab h-11" :class="{ 'tab-active': filter === k }" :aria-selected="filter === k" @click="filter = k">{{ g.label }} {{ count(g) }}</button>
       </div>
-      <input v-model="q" type="search" class="input h-11 text-base w-full sm:w-72" placeholder="ชื่อ สังกัด เลขสมาชิก เลขคำขอ" aria-label="ค้นหาคำขอ" />
+      <input v-model="q" type="search" class="input h-11 text-base w-full sm:w-72" placeholder="ชื่อ สังกัด เบอร์โทร เลขคำขอ" aria-label="ค้นหาคำขอ" />
     </div>
     <ul v-if="rows.length" class="grid gap-3">
       <li v-for="r in rows" :key="r.id">
