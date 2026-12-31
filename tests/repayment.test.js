@@ -75,7 +75,7 @@ describe('ปัดสตางค์แบบ Excel', () => {
 
 describe('คงยอดช่วงสุดท้ายที่กำหนดเอง', () => {
   const steps = [{ amount: 5000, months: 36 }, { amount: 7000, months: 24 }]
-  it.each([[500000, 90, 6695.16], [700000, 125, 4285.9], [800000, 144, 8316.73], [1000000, 189, 2593.84]])('กู้ %i: 5,000/7,000/9,000 หมดงวดที่ %i', (amount, months, lastPayment) => {
+  it.each([[500000, 90, 7828.8], [700000, 125, 6178.02], [800000, 145, 1701.07], [1000000, 189, 6283.5]])('กู้ %i: 5,000/7,000/9,000 หมดงวดที่ %i', (amount, months, lastPayment) => {
     const r = calc({ amount, steps, lastAmount: 9000 })
     expect(r).toMatchObject({ stageIssue: null, months, actualMonths: months, lastPayment, peakInstallment: 9000, coverYears: Math.ceil(months / 12) })
     expect(r.stages.at(-1)).toEqual({ from: 61, to: months, months: months - 60, amount: 9000 })

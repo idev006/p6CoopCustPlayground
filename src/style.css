@@ -30,6 +30,9 @@
 }
 
 :root { --coin-shares: #9d99f5; --coin-premium: #55c9bd; --coin-debts: #ff7d6e; --coin-pocket: #ffcb3d; }
+/* สีกราฟ ตรวจคอนทราสต์และตาบอดสีแล้วทั้งสองธีม สีเดียวกันหมายถึงเรื่องเดียวกันทุกกราฟ */
+:root { --chart-debt: #d9503f; --chart-principal: #5a54c9; --chart-left: #008a7a; --chart-ink: #fff; --chart-rest: #6f6c86; --chart-male: #2f6fc4; --chart-female: #c9487f; }
+[data-theme='coopnight'] { --chart-debt: #e8695a; --chart-principal: #8b85ec; --chart-left: #2ba593; --chart-rest: #9b97b8; --chart-ink: #17142e; --chart-male: #4f8fe0; --chart-female: #d9629a; }
 
 /* มุมเจ้าหน้าที่ใช้สีเขียวเข้มทั้งหน้า จะได้รู้ทันทีว่าอยู่ฝั่งไหน */
 .staff-area { --color-primary: var(--color-secondary); --color-primary-content: var(--color-secondary-content); }
@@ -81,6 +84,32 @@
 @keyframes won { from { transform: scale(.94); } 50% { transform: scale(1.03); } }
 .draw-check path { stroke-dasharray: 20; animation: draw .4s ease-out both; }
 @keyframes draw { from { stroke-dashoffset: 20; } }
+
+.chart-grow-x { transition: width .7s cubic-bezier(.2, .8, .3, 1); min-width: 0; }
+.chart-grow-y { transition: height .6s cubic-bezier(.2, .8, .3, 1), opacity .15s; }
+.chart-grip { position: absolute; top: -6px; bottom: -6px; width: 44px; translate: -50%; cursor: grab; display: grid; place-items: center; border-radius: 8px; }
+.chart-grip::before { content: ''; width: 14px; height: 100%; border-radius: 7px; background: var(--color-base-100); border: 3px solid var(--color-base-content); animation: chart-nudge .7s 1s 3 ease-in-out; }
+.chart-grip.grab { cursor: grabbing; }
+.chart-grip.grab::before, .chart-dot.grab { scale: 1.25; animation: none; }
+@keyframes chart-nudge { 30% { translate: -7px; } 70% { translate: 7px; } }
+.chart-label { animation: chart-label .3s .55s both; }
+@keyframes chart-label { from { opacity: 0; } }
+.chart-reveal { clip-path: inset(-12px 100% -12px -12px); transition: clip-path 1.1s cubic-bezier(.3, .6, .3, 1); }
+.chart-reveal.on { clip-path: inset(-12px); }
+
+/* เลื่อนหน้าผ่านแถบเลื่อนได้ ดู ui/guardRanges.js */
+.range { touch-action: pan-y; }
+
+/* ทางไปวันหมดหนี้: กลางคืนค่อย ๆ เป็นเช้า */
+.ride-sky { background: linear-gradient(#1b1840, #3b3789); }
+.ride-dawn { background: linear-gradient(#5b8fd6, #ffd98a 78%); }
+.ride-land { background: #2f8f5b; }
+.ride-sun { right: 9%; width: 4.5rem; aspect-ratio: 1; border-radius: 50%; background: #fff1c2; box-shadow: 0 0 60px 22px rgb(255 226 140 / .7); }
+.ride-coin { position: absolute; display: grid; place-items: center; width: 2.6rem; aspect-ratio: 1; margin: -2.55rem 0 0 -1.3rem; border-radius: 50%; background: #ffcb3d; color: #6b4700; border: 3px solid #fff1c2; font-weight: 700; font-size: 1.25rem; line-height: 1; }
+.confetti { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.confetti i { position: absolute; top: -14px; width: 9px; height: 13px; animation: confetti 2.6s cubic-bezier(.3, .4, .6, 1) both; }
+@keyframes confetti { to { transform: translate(var(--drift), 34rem) rotate(var(--turn)); opacity: .2; } }
+@media (prefers-reduced-motion: reduce) { .confetti { display: none; } }
 
 /* แบบฟอร์ม A4 */
 .sheet { font-family: 'Sarabun', 'TH Sarabun New', sans-serif; background: #fff; color: #111; width: 210mm; min-height: 296mm; padding: 13mm 14mm; font-size: 13px; line-height: 1.45; position: relative; }

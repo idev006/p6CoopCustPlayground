@@ -29,12 +29,13 @@ const slip = computed(() => [
       <span>2. เงินเดือน+เพิ่ม</span><span class="fill r">{{ satang(r.salary) }}</span><span>สังกัด</span><span class="fill">{{ m.unit }}</span><span>พ.ศ. เกิด</span><span class="fill r">{{ m.birthYear }}</span>
       <span>3. ทุนเรือนหุ้น</span><span class="fill r">{{ satang(m.shares) }}</span><span>ส่งหุ้น/เดือน</span><span class="fill r">{{ satang(r.monthlyShare) }}</span><span></span><span></span>
     </div>
+    <div class="grid grid-cols-[auto_1.6fr_auto_1fr] gap-x-2 mt-1 items-baseline"><span>เลขประจำตัวประชาชน</span><span class="fill"></span><span>โทร.</span><span class="fill">{{ m.phone }}</span></div>
     <div class="grid grid-cols-[1.35fr_1fr] gap-x-5">
       <div>
         <h3>4. หนี้สหกรณ์</h3>
-        <table class="grid-table"><thead><tr><th>ภาระหนี้เดิม</th><th>คงเหลือ</th><th>หุ้น/ดอกเบี้ย</th><th>ส่งต่อเดือน</th></tr></thead>
-          <tbody><tr v-for="(d, i) in coop" :key="i"><td>{{ nameOf(d) }}</td><td class="r">{{ d ? satang(d.principal) : '' }}</td><td class="r">{{ d ? (d.own ? `+${satang(d.interest)}` : d.offset ? `−${satang(d.offset)}` : '') : '' }}</td><td class="r">{{ d ? satang(d.monthly) : '' }}</td></tr></tbody>
-          <tfoot><tr><th>รวมสุทธิ</th><th class="r" colspan="2">{{ total(coop, 'total') }}</th><th class="r">{{ total(coop, 'monthly') }}</th></tr></tfoot></table>
+        <table class="grid-table text-[11.5px] [&_:is(th,td)]:!px-1"><thead><tr><th>ภาระหนี้เดิม</th><th>วงเงินกู้</th><th>คงเหลือ</th><th>หุ้น/ดอกเบี้ย</th><th>ส่งต่อเดือน</th></tr></thead>
+          <tbody><tr v-for="(d, i) in coop" :key="i"><td>{{ nameOf(d) }}</td><td class="r">{{ d?.limit ? satang(d.limit) : '' }}</td><td class="r">{{ d ? satang(d.principal) : '' }}</td><td class="r">{{ d ? (d.own ? `+${satang(d.interest)}` : d.offset ? `−${satang(d.offset)}` : '') : '' }}</td><td class="r">{{ d ? satang(d.monthly) : '' }}</td></tr></tbody>
+          <tfoot><tr><th>รวมสุทธิ</th><th class="r" colspan="3">{{ total(coop, 'total') }}</th><th class="r">{{ total(coop, 'monthly') }}</th></tr></tfoot></table>
         <h3>5. ภาระหนี้สินอื่น</h3>
         <table class="grid-table"><thead><tr><th>หนี้สถาบันการเงิน</th><th>คงเหลือ</th><th>ส่งต่อเดือน</th></tr></thead>
           <tbody><tr v-for="(d, i) in inst" :key="i"><td>{{ nameOf(d) }}</td><td class="r">{{ d ? satang(d.principal) : '' }}</td><td class="r">{{ d ? satang(d.monthly) : '' }}</td></tr></tbody>

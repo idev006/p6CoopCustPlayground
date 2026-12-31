@@ -10,9 +10,9 @@ const { show } = useToast()
 const read = () => Object.fromEntries(POLICY_FIELDS.map((f) => [f.key, f.percent ? round2(store.policy[f.key] * 100) : store.policy[f.key]]))
 const form = reactive(read())
 const tag = { excel: ['พบใน Excel', 'badge-success'], conflict: ['Excel ขัดกันเอง', 'badge-warning'], assumed: ['สมมติไว้ รอยืนยัน', 'badge-error'] }
-const bad = () => POLICY_FIELDS.some((f) => !(form[f.key] > 0 || (f.zeroOk && form[f.key] === 0))) || form.maxLoan <= store.policy.minLoan
+const bad = () => POLICY_FIELDS.some((f) => !(form[f.key] > 0 || (f.zeroOk && form[f.key] === 0))) || form.maxLoan <= store.policy.minLoan || form.maxYears < store.policy.minYears
 async function save() {
-  if (bad()) return show('ทุกช่องต้องมากกว่า 0 และวงเงินสูงสุดต้องมากกว่าวงเงินขั้นต่ำ', 'error')
+  if (bad()) return show(`ทุกช่องต้องมากกว่า 0 และวงเงินสูงสุดต้องมากกว่าวงเงินขั้นต่ำ และผ่อนได้นานสุดอย่างน้อย ${store.policy.minYears} ปี`, 'error')
   await store.save({ ...store.policy, ...Object.fromEntries(POLICY_FIELDS.map((f) => [f.key, f.percent ? form[f.key] / 100 : form[f.key]])) })
   show('บันทึกระเบียบแล้ว มีผลกับแผนที่ยังไม่ส่ง')
 }

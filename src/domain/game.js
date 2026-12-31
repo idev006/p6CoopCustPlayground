@@ -66,6 +66,7 @@ export function describeMove(before, after) {
   const causes = []
   if (nn(a.years) !== nn(b.years)) causes.push({ kind: 'years', delta: nn(b.years) - nn(a.years) })
   if (nn(a.amount) !== nn(b.amount)) causes.push({ kind: 'amount', delta: nn(b.amount) - nn(a.amount) })
+  if ((a.tryRate ?? null) !== (b.tryRate ?? null)) causes.push({ kind: 'rate', from: a.tryRate ?? before.policy.interestRate, to: b.tryRate ?? after.policy.interestRate })
   const shape = (p) => JSON.stringify([p.steps ?? [], fixedLast(p)])
   if (shape(a) !== shape(b)) causes.push({ kind: 'steps', split: !!b.steps?.length })
   if (a.insuranceMode !== b.insuranceMode) causes.push({ kind: 'insurance', topup: b.insuranceMode === 'topup' })

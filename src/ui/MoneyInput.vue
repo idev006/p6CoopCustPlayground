@@ -1,5 +1,6 @@
 <script setup>
 import { ref, watch } from 'vue'
+import { arabicDigits } from '../domain/digits.js'
 // ช่องตัวเลขที่ใส่ลูกน้ำให้เอง ไม่จัดรูปแบบระหว่างพิมพ์ เคอร์เซอร์จึงไม่กระโดด
 const model = defineModel({ type: Number })
 const props = defineProps({ unit: { type: String, default: 'บาท' }, plain: Boolean, min: { type: Number, default: 0 }, max: { type: Number, default: 1e9 }, invalid: Boolean, disabled: Boolean, id: String, label: String })
@@ -12,7 +13,7 @@ let latest = model.value
 const put = (v) => { latest = v; model.value = v }
 watch(model, (v) => { latest = v; if (!focused) text.value = fmt(v) })
 const parse = () => {
-  const s = text.value.replace(/[^\d.]/g, '')
+  const s = arabicDigits(text.value).replace(/[^\d.]/g, '')
   return s === '' ? null : Math.round(Number(s) * 100) / 100 || 0
 }
 // แตะครั้งแรก = พิมพ์ทับค่าเดิม ไม่งั้นเลขเดิมต่อท้าย เช่นแตะหน้า 0 แล้วพิมพ์ 60000 กลายเป็น 600,000 แตะซ้ำเพื่อแก้เฉพาะหลัก

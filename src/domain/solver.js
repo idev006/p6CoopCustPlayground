@@ -34,7 +34,7 @@ export function termOptions(ctx) {
   return Array.from({ length: ctx.policy.maxYears - first + 1 }, (_, i) => i + first).map((years) => {
     const r = calculateLoan({ ...ctx, plan: { ...ctx.plan, years, steps: [], premiumOverride: null } })
     return { years, installment: r.installment, totalInterest: r.totalInterest, premium: r.premium, slipLeftPct: r.slipLeftPct, netCash: r.netCash, endAge: r.endAge,
-      ok: years <= limit && r.slipLeftPct >= ctx.policy.minSalaryLeftPct }
+      ok: years <= limit && r.endAge <= ctx.policy.maxEndAge && r.slipLeftPct >= ctx.policy.minSalaryLeftPct }
   })
 }
 

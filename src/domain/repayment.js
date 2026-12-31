@@ -1,6 +1,7 @@
 // ผ่อนหลายช่วง: คงยอดชำระ A1 บาท P1 งวด, A2 บาท P2 งวด, ... ช่วงสุดท้ายเลือกได้สองแบบ:
 //  lastAmount ว่าง = หมดในจำนวนงวดที่เลือก ระบบคิดค่างวด / มี lastAmount = คงยอดนั้นจนหมดหนี้ ระบบคิดจำนวนงวด
-import { nn, pmt, round2, roundUpTo } from './money.js'
+import { nn, pmt, roundUpTo } from './money.js'
+import { averageInterest as monthly, payOnce } from './schedule.js'
 
 export const MAX_STAGES = 6
 const MAX_MONTHS = 600 // กันวนไม่จบ เกณฑ์งวดจริงของสหกรณ์อยู่ใน gates
@@ -19,19 +20,20 @@ export const roundPlan = (plan, policy) => ({
   lastAmount: plan.lastAmount == null ? null : roundPay(plan.lastAmount, policy),
 })
 
-const monthly = (balance, rate) => round2((balance * rate) / 12)
-
 /**
  * คืน months ที่ใช้จริง, stages [{ from, to, months, amount }] และ issue { at, text } เมื่อช่วงที่กรอกใช้จริงไม่ได้
  * ถ้ามี issue ตัวเลขถอยไปใช้แบบเท่ากันทุกงวด เพื่อไม่ให้หน้าจอแสดงค่าที่เป็นไปไม่ได้
  */
-export function planRepayment(amount, months, steps, { interestRate, roundStep }, lastAmount = null) {
+export function planRepayment(amount, months, steps, { interestRate, roundStep, payoutDate, dayBasis }, lastAmount = null) {
+  const cal = { payoutDate, dayBasis }
   const levelAmount = (balance, n) => roundUpTo(pmt(interestRate, n, balance), roundStep)
   const level = [{ from: 1, to: months, months, amount: levelAmount(amount, months) }]
   const fail = (at, text) => ({ months, stages: level, issue: { at, text } })
   const stages = []
   let balance = amount
+  let accrued = 0
   let used = 0
+  const pay1 = (due, no) => { const row = payOnce({ balance, accrued }, due, no, interestRate, cal); balance = row.after; accrued = row.accrued }
   for (const [i, s] of (steps ?? []).entries()) {
     const n = Math.round(nn(s.months)), pay = roundPay(s.amount, { roundStep })
     if (n < 1) return fail(i, 'กรอกจำนวนงวดอย่างน้อย 1 งวด')
@@ -39,7 +41,7 @@ export function planRepayment(amount, months, steps, { interestRate, roundStep }
     const interest = monthly(balance, interestRate)
     if (pay <= interest) return fail(i, `ต้องมากกว่าดอกเบี้ยเดือนละ ${interest.toLocaleString('en-US')} บาท ไม่เช่นนั้นหนี้ไม่ลด`)
     for (let k = 0; k < n; k++) {
-      balance = round2(balance + monthly(balance, interestRate) - pay)
+      pay1(pay, used + k + 1)
       if (balance <= 0) return fail(i, `หนี้หมดตั้งแต่งวดที่ ${used + k + 1} ลดค่างวดหรือลดจำนวนงวดของช่วงนี้`)
     }
     stages.push({ from: used + 1, to: used + n, months: n, amount: pay })
@@ -50,12 +52,12 @@ export function planRepayment(amount, months, steps, { interestRate, roundStep }
     const at = stages.length, interest = monthly(balance, interestRate), pay = roundPay(lastAmount, { roundStep })
     if (pay <= interest) return fail(at, `ต้องมากกว่าดอกเบี้ยเดือนละ ${interest.toLocaleString('en-US')} บาท ไม่เช่นนั้นหนี้ไม่ลด`)
     let n = 0
-    while (balance > 0 && used + n < MAX_MONTHS) { balance = round2(balance + monthly(balance, interestRate) - pay); n++ }
+    while (balance > 0 && used + n < MAX_MONTHS) { n++; pay1(pay, used + n) }
     if (balance > 0) return fail(at, `ผ่อนเกิน ${MAX_MONTHS} งวดก็ยังไม่หมด เพิ่มค่างวดช่วงนี้`)
     stages.push({ from: used + 1, to: used + n, months: n, amount: pay })
     return { months: used + n, stages, issue: null }
   }
-  stages.push({ from: used + 1, to: months, months: months - used, amount: levelAmount(balance, months - used) })
+  stages.push({ from: used + 1, to: months, months: months - used, amount: levelAmount(balance + accrued, months - used) })
   return { months, stages, issue: null }
 }
 

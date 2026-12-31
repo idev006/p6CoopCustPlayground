@@ -22,7 +22,7 @@ const term = computed(() => draft.gates.find((g) => g.id === 'age'))
 const last = computed(() => r.value.stages[r.value.stages.length - 1])
 const top = computed(() => Math.max(...r.value.stages.map((s) => s.amount)))
 const fromOf = (i) => steps.value.slice(0, i).reduce((t, s) => t + (s.months || 0), 1)
-const add = () => { draft.plan.steps = splitLastStage(r.value.stages, steps.value, r.value.amount, draft.input.policy) }
+const add = () => { draft.plan.steps = splitLastStage(r.value.stages, steps.value, r.value.amount, { ...draft.input.policy, interestRate: r.value.interestRate }) }
 // สลับไปดูแบบเท่ากันแล้วกลับมา ช่วงที่ตั้งไว้ต้องยังอยู่
 const kept = ref(null)
 const clear = () => { draft.plan.steps = []; draft.plan.lastAmount = null }

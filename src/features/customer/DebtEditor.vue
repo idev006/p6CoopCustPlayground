@@ -29,7 +29,7 @@ async function add(type) {
       <div class="grid sm:grid-cols-2 gap-4">
         <FieldRow v-if="!DEBT_TYPES[d.type].own" label="ชื่อเจ้าหนี้" :error="err(d, 'lender')"><input v-model="d.lender" class="input w-full h-11 text-base" :class="{ 'input-error': err(d, 'lender') }" /></FieldRow>
         <FieldRow label="ยอดคงเหลือ" :error="err(d, 'balance')"><MoneyInput v-model="d.balance" :invalid="!!err(d, 'balance')" /></FieldRow>
-        <FieldRow label="ส่งต่อเดือน"><MoneyInput v-model="d.monthly" /></FieldRow>
+        <FieldRow label="ส่งต่อเดือน" :hint="d.balance > 0 && !d.monthly ? 'ยังเป็น 0 ถ้าผ่อนอยู่ให้กรอก ไม่เช่นนั้นจะเทียบกับค่างวดเดิมผิด' : ''"><MoneyInput v-model="d.monthly" /></FieldRow>
         <FieldRow v-if="d.type === 'other_coop'" label="หุ้นของฉันที่สหกรณ์นั้น" hint="เมื่อลาออก นำหุ้นมาหักหนี้ได้"><MoneyInput v-model="d.shareOffset" /></FieldRow>
         <FieldRow v-if="DEBT_TYPES[d.type].own" label="วันที่ชำระล่าสุด" :hint="`${thaiDate(d.lastPaidDate)} ใช้คิดดอกเบี้ยถึงวันปิดสัญญา`"><input v-model="d.lastPaidDate" type="date" class="input w-full h-11 text-base" /></FieldRow>
       </div>

@@ -108,7 +108,7 @@ async function next() {
               </fieldset>
             </div>
             <div v-else-if="q?.id === 'pay'" class="grid gap-4">
-              <FieldRow label="เงินเดือนรวมเงินเพิ่ม" :error="err('salary')" hint="ช่อง “รวมรับทั้งเดือน” ในสลิป"><MoneyInput v-model="m.salary" :invalid="!!err('salary')" /></FieldRow>
+              <FieldRow label="เงินเดือนรวมเงินเพิ่ม" :error="err('salary')" :hint="m.salary > 0 && m.salary < 5000 ? `${baht(m.salary)} บาทต่อเดือน น้อยผิดปกติ ดูว่าพิมพ์เลขศูนย์ขาดไหม` : 'ช่อง “รวมรับทั้งเดือน” ในสลิป'"><MoneyInput v-model="m.salary" :invalid="!!err('salary')" /></FieldRow>
               <FieldRow label="รายการหักอื่นในสลิป" hint="ภาษี กบข. ฌปก. รวมกัน ไม่นับหนี้และค่าหุ้น"><MoneyInput v-model="m.otherDeductions" /></FieldRow>
             </div>
             <div v-else-if="q?.id === 'share'" class="grid gap-4">

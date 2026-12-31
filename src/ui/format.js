@@ -1,3 +1,4 @@
+import { GENDERS } from '../domain/insurance.js'
 const f0 = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 })
 const f2 = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const clean = (n) => (Object.is(Math.round(n), -0) ? 0 : n)
@@ -20,6 +21,8 @@ export const termText = (years) => {
   const n = Math.round((Number(years) || 0) * 12), y = Math.floor(n / 12), m = n % 12
   return `${n} งวด (${[y && `${y} ปี`, m && `${m} เดือน`].filter(Boolean).join(' ') || '0 ปี'})`
 }
+/** ค่าของรายการตรวจเป็นข้อความ ว่าง = ยังไม่มีข้อมูล */
+export const itemText = ({ kind, value }) => (value == null || String(value).trim() === '' ? '' : kind === 'gender' ? GENDERS[value] ?? '' : kind === 'money' ? satang(value) : String(value))
 export const gateValue = (g) => ({
   baht: `${baht(g.value)} บาท`, pct: pct(g.value), age: `อายุ ${g.value} ปี`, stage: `ช่วงที่ ${g.value} ต้องแก้`, delta: g.value === 0 ? 'เท่าเดิม' : `${signed(g.value)} บาท`,
 }[g.unit])

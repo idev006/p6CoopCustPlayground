@@ -84,20 +84,20 @@ onBeforeUnmount(() => { hold = null; cancelAnimationFrame(frame); removeEventLis
   <section ref="board" aria-labelledby="debt-board">
     <h3 id="debt-board" class="font-semibold">ปิดหนี้ก้อนไหนบ้าง</h3>
     <p class="text-sm muted mb-2">ลากการ์ดข้ามช่อง หรือแตะสวิตช์</p>
-    <div class="grid gap-3">
+    <div class="grid grid-cols-1 gap-3">
       <div v-for="z in zones" :key="z.close" :data-zone="z.close" role="group" :aria-label="z.title" class="rounded-lg border-2 p-2 transition-colors"
         :class="drag?.over === z.close ? 'border-primary bg-primary/10' : z.close ? 'border-primary/40' : 'border-base-300'" :style="drag ? 'border-style: dashed' : ''">
         <div class="flex flex-wrap items-baseline justify-between gap-x-3 px-1 pb-2">
           <span class="font-medium" :class="{ 'text-primary': z.close }">{{ z.title }} <span class="num">({{ listOf(z.close).length }})</span></span>
           <span class="text-sm num">{{ drag?.over === z.close && !!draft.debts.find((d) => d.id === drag.id)?.close !== z.close ? z.drop : z.sum }}</span>
         </div>
-        <ul class="grid gap-2">
+        <ul class="grid grid-cols-1 gap-2">
           <li v-for="d in listOf(z.close)" :key="d.id" :data-debt="d.id" class="debt-card flex items-center gap-2 rounded-lg bg-base-200 pr-3 min-h-14 select-none cursor-grab"
             :class="{ 'is-dragging': drag?.id === d.id }" :style="drag?.id === d.id ? { transform: `translate(${drag.dx}px, ${drag.dy}px) rotate(1.5deg)` } : null"
             @pointerdown="down($event, d)" @pointermove="move" @pointerup="up" @pointercancel="cancel" @lostpointercapture="cancel">
             <span data-grip class="grid place-items-center w-11 self-stretch shrink-0 touch-none muted" aria-hidden="true"><Icon name="grip" class="[stroke-width:3]" /></span>
-            <span class="flex-1 min-w-0 leading-tight py-1.5">{{ nameOf(d) }}<span class="block text-sm muted num">เดือนละ {{ baht(d.monthly) }}</span><span v-if="z.close && d.shareOffset > 0" class="block text-sm muted num">หนี้ {{ baht(d.balance) }} หักหุ้นที่นั่น {{ baht(d.shareOffset) }} (ต้องลาออก)</span></span>
-            <span class="num font-medium">{{ baht(z.close ? Math.max(0, d.balance - (d.shareOffset || 0)) : d.balance) }}</span>
+            <span class="flex-1 min-w-0 leading-tight py-1.5 [overflow-wrap:break-word]">{{ nameOf(d) }}<span class="block num font-medium min-[380px]:hidden">{{ baht(z.close ? Math.max(0, d.balance - (d.shareOffset || 0)) : d.balance) }}</span><span class="block text-sm muted num">เดือนละ {{ baht(d.monthly) }}</span><span v-if="z.close && d.shareOffset > 0" class="block text-sm muted num">หนี้ {{ baht(d.balance) }} หักหุ้นที่นั่น {{ baht(d.shareOffset) }} (ต้องลาออก)</span></span>
+            <span class="num font-medium max-[379px]:hidden">{{ baht(z.close ? Math.max(0, d.balance - (d.shareOffset || 0)) : d.balance) }}</span>
             <label class="grid place-items-center size-11 -mr-1 shrink-0 cursor-pointer"><input type="checkbox" class="toggle toggle-primary" :checked="d.close" :aria-label="`ปิด${nameOf(d)}ด้วยเงินกู้นี้`" @change="setClose(d, $event.target.checked)" /></label>
           </li>
           <li v-if="!listOf(z.close).length" class="grid place-items-center min-h-14 text-sm muted text-center">{{ z.empty }}</li>

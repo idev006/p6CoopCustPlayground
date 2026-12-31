@@ -17,7 +17,7 @@ const endOfLastMonth = () => { const d = new Date(); return toISO(new Date(d.get
 const inTwoWeeks = () => { const d = new Date(); return toISO(new Date(d.getFullYear(), d.getMonth(), d.getDate() + 14)) }
 const MAX_SAVED = 3
 const newPlan = (over = {}) => {
-  const p = { goal: 'lighter', wantCash: 50000, amount: 500000, years: 10, payoutDate: inTwoWeeks(), insuranceMode: 'full', steps: [], lastAmount: null, ...over }
+  const p = { goal: 'lighter', wantCash: 50000, amount: 500000, years: 10, payoutDate: inTwoWeeks(), insuranceMode: 'full', steps: [], lastAmount: null, tryRate: null, ...over }
   return GOALS[p.goal] ? p : { ...p, goal: 'lighter' } // ร่างเก่าใช้เป้าหมายที่เลิกแล้ว
 }
 
@@ -63,26 +63,38 @@ export const useDraft = defineStore('draft', () => {
   const snap = () => JSON.stringify({ plan: plan.value, debts: debts.value })
   let last = snap()
   let undoTimer = null
+  let moving = false // อยู่ในการขยับครั้งเดียวกัน
   // จุดเริ่มของการขยับครั้งล่าสุด ลากแถบเลื่อนต่อเนื่องนับเป็นครั้งเดียว
   const moveFrom = ref(null)
   const moveNo = ref(0)
   const move = computed(() => (moveFrom.value ? describeMove({ ...input.value, ...JSON.parse(moveFrom.value) }, input.value) : null))
   const stopTimer = () => { clearTimeout(undoTimer); undoTimer = null }
-  const resetHistory = () => { stopTimer(); past.value = []; last = snap(); moveFrom.value = null }
+  const resetHistory = () => { stopTimer(); moving = false; past.value = []; last = snap(); moveFrom.value = null }
+  let held = false
+  const settle = () => {
+    undoTimer = null
+    moving = false
+    const now = snap()
+    if (now !== last) { past.value = [...past.value.slice(-29), last]; last = now }
+  }
+  /** ระหว่างนิ้วยังจับอยู่ หยุดนานแค่ไหนก็นับเป็นการขยับครั้งเดียว */
+  function hold(on) {
+    if (held === on) return
+    if (on && undoTimer !== null) { stopTimer(); settle() }
+    held = on
+    if (!on) { stopTimer(); undoTimer = setTimeout(settle, 350) }
+  }
   watch([plan, debts], () => {
-    if (undoTimer === null && snap() !== last) { moveFrom.value = last; moveNo.value++ }
+    if (!moving && snap() !== last) { moving = true; moveFrom.value = last; moveNo.value++ }
     stopTimer()
-    undoTimer = setTimeout(() => {
-      undoTimer = null
-      const now = snap()
-      if (now !== last) { past.value = [...past.value.slice(-29), last]; last = now }
-    }, 350)
+    undoTimer = setTimeout(function wait() { held ? (undoTimer = setTimeout(wait, 350)) : settle() }, 350)
   }, { deep: true })
   function undo() {
     const now = snap()
     const prev = now !== last ? last : past.value.pop()
     if (!prev) return
     stopTimer()
+    moving = false
     moveFrom.value = now
     moveNo.value++
     const p = JSON.parse(prev)
@@ -142,7 +154,7 @@ export const useDraft = defineStore('draft', () => {
   async function load() {
     const d = await draftRepo.load()
     if (d) {
-      started.value = d.started; member.value = d.member; debts.value = d.debts; plan.value = newPlan(d.plan)
+      started.value = d.started; member.value = { ...emptyMember(), ...d.member }; debts.value = d.debts; plan.value = newPlan(d.plan)
       saved.value = d.saved; editingId.value = d.editingId
       answered.value = d.answered ?? QUESTIONS.length // ร่างเก่ากรอกครบในหน้าเดียวแล้ว
       if (plan.value.payoutDate < clock.today()) plan.value.payoutDate = inTwoWeeks()
@@ -156,5 +168,5 @@ export const useDraft = defineStore('draft', () => {
   }
 
   return { started, member, debts, plan, saved, editingId, answered, past, input, result, gates, passed, board, move, moveNo, terms, errors, ready, savedResults,
-    samples, startSample, startBlank, editRequest, addDebt, removeDebt, suggest, undo, resetHistory, keepPlan, usePlan, dropPlan, load }
+    samples, startSample, startBlank, editRequest, addDebt, removeDebt, suggest, hold, undo, resetHistory, keepPlan, usePlan, dropPlan, load }
 })

@@ -1,5 +1,5 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { calculateLoan } from '../../domain/loan.js'
 import { STATUS } from '../../domain/workflow.js'
@@ -7,19 +7,25 @@ import { checklistOf } from '../../application/loanRequests.js'
 import { useDraft } from '../../stores/draft.js'
 import { useRequests } from '../../stores/requests.js'
 import { payText, termText, baht, thaiDateTime } from '../../ui/format.js'
+import Confetti from '../../ui/Confetti.vue'
 import StageList from '../../ui/StageList.vue'
 import PathLine from '../../ui/PathLine.vue'
 import StatusBadge from '../../ui/StatusBadge.vue'
+import DocumentList from './DocumentList.vue'
 import CustomerFrame from './CustomerFrame.vue'
 const props = defineProps({ id: String })
 const router = useRouter()
 const draft = useDraft()
 const requests = useRequests()
 const r = computed(() => (props.id ? requests.byId(props.id) : requests.rows[0]))
+// ฉลองเฉพาะตอนเพิ่งกดส่ง รีเฟรชแล้วไม่โปรยซ้ำ
+const justSent = ref(!!history.state?.sent)
+if (justSent.value) history.replaceState({ ...history.state, sent: false }, '')
 const stages = [{ label: 'ส่งคำขอ', icon: 'send' }, { label: 'เจ้าหน้าที่ตรวจ', icon: 'inspect' }, { label: 'บันทึกลงระบบ', icon: 'ledger' }, { label: 'พร้อมเซ็นเอกสาร', icon: 'print' }]
 const mine = computed(() => calculateLoan(r.value.input))
 const final = computed(() => r.value.record?.result)
-const flagged = computed(() => checklistOf(r.value).filter((i) => r.value.flagged.includes(i.id)))
+const items = computed(() => checklistOf(r.value))
+const flagged = computed(() => items.value.filter((i) => r.value.flagged.includes(i.id)))
 const compare = computed(() => [
   ['ค่างวดต่อเดือน', 'pay'], ['วงเงินกู้', 'amount'], ['ซื้อหุ้นเพิ่ม', 'sharesToBuy'], ['เบี้ยประกันชีวิต', 'premium'], ['ปิดหนี้', 'payoff'], ['เหลือเข้ากระเป๋า', 'netCash'], ['เงินเดือนเหลือ', 'slipLeft'],
 ])
@@ -36,7 +42,9 @@ function fix() { draft.editRequest(r.value); router.push('/me') }
       </div>
       <template v-else>
         <div class="grid lg:grid-cols-2 gap-6 items-start">
-        <section class="panel" aria-live="polite">
+        <section class="panel relative overflow-hidden" aria-live="polite">
+          <Confetti v-if="justSent" />
+          <p v-if="justSent" class="mission-won mb-4 rounded-box bg-success text-success-content p-4"><b class="block text-lg font-semibold">ส่งแผนเรียบร้อย</b>นี่คือรุ่นทดลอง คำขออยู่ในเบราว์เซอร์นี้เท่านั้น ยังไม่ถึงสหกรณ์จริง ลองสลับเป็น “เจ้าหน้าที่” ด้านบนเพื่อดูขั้นตอนตรวจต่อได้</p>
           <div class="flex flex-wrap items-center gap-3"><span class="num">{{ r.id }}</span><StatusBadge :status="r.status" /></div>
           <h1 class="!text-2xl sm:!text-3xl mt-2">{{ STATUS[r.status].customer }}</h1>
           <p v-if="r.record" class="text-lg mt-1">สัญญาเลขที่ <b class="font-semibold num">{{ r.record.contractNo }}</b></p>
@@ -57,6 +65,11 @@ function fix() { draft.editRequest(r.value); router.push('/me') }
           </table>
         </section>
         </div>
+        <section v-if="!r.record" class="panel">
+          <h2>เอกสารที่ต้องเตรียม</h2>
+          <p class="muted mb-4">นำมาให้เจ้าหน้าที่เทียบกับตัวเลขที่คุณส่ง</p>
+          <DocumentList :items="items" />
+        </section>
         <section class="panel">
           <h2>ความเคลื่อนไหว</h2>
           <ul class="mt-2"><li v-for="(h, i) in [...r.history].reverse()" :key="i" class="py-2 border-b border-base-300 last:border-0 flex flex-wrap justify-between gap-x-4"><span>{{ h.action === 'submit' ? 'ส่งคำขอ' : h.action === 'resubmit' ? 'ส่งข้อมูลที่แก้แล้ว' : STATUS[h.to].customer }}</span><span class="muted num">{{ thaiDateTime(h.at) }}</span></li></ul>

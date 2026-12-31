@@ -5,6 +5,7 @@ import { calculateLoan } from '../../domain/loan.js'
 import { evaluateGates } from '../../domain/gates.js'
 import { buildJournal, buildTransfers } from '../../domain/journal.js'
 import { checklistOf, effectiveInput, verifyBlockers } from '../../application/loanRequests.js'
+import { groupByDoc, missingItems } from '../../domain/verification.js'
 import { useRequests } from '../../stores/requests.js'
 import { useSession } from '../../stores/session.js'
 import { baht, pct, satang, signed, termText, thaiDate } from '../../ui/format.js'
@@ -26,6 +27,9 @@ const r = computed(() => requests.byId(props.id))
 const actor = computed(() => ({ role: 'staff', name: session.staffName.trim() || 'เจ้าหน้าที่' }))
 const items = computed(() => checklistOf(r.value))
 const done = computed(() => items.value.filter((i) => r.value.checks[i.id]?.done).length)
+const docs = computed(() => groupByDoc(items.value))
+const doneIn = (g) => g.items.filter((i) => r.value.checks[i.id]?.done).length
+const missing = computed(() => missingItems(items.value).filter((i) => !r.value.checks[i.id]?.done))
 const asked = computed(() => calculateLoan(r.value.input))
 const input = computed(() => effectiveInput(r.value))
 const now = computed(() => calculateLoan(input.value))
@@ -55,6 +59,7 @@ async function record() { if (await run('record', 'บันทึกแล้�
           <h1 class="!text-2xl sm:!text-3xl mt-1">{{ r.input.member.name }}</h1>
           <p class="muted">ขอกู้ {{ baht(r.input.plan.amount) }} บาท ผ่อน {{ termText(r.input.plan.years) }}<template v-if="r.input.member.unit"> · {{ r.input.member.unit }}</template></p>
           <StageList :result="now" class="mt-1" />
+          <p class="mt-1">โทร. <a v-if="r.input.member.phone" :href="`tel:${r.input.member.phone}`" class="num underline underline-offset-4">{{ r.input.member.phone }}</a><template v-else>ไม่ได้ให้ไว้</template></p>
           <p class="mt-1">ผู้ค้ำประกัน: {{ [r.input.member.guarantor1, r.input.member.guarantor2].filter((x) => x?.trim()).join(' และ ') || 'ยังไม่ระบุ' }}</p>
         </header>
 
@@ -79,7 +84,9 @@ async function record() { if (await run('record', 'บันทึกแล้�
           <section class="panel">
             <div class="flex flex-wrap items-baseline justify-between gap-2"><h2>รายการตรวจ</h2><span class="num font-semibold">{{ done }}/{{ items.length }}</span></div>
             <progress class="progress progress-secondary w-full" :value="done" :max="items.length" aria-label="ความคืบหน้าการตรวจ"></progress>
-            <ul class="mt-2"><CheckRow v-for="i in items" :key="i.id" :item="i" :check="r.checks[i.id]" :locked="!reviewing" :flagged="flagged.includes(i.id)" @set="run('setCheck', '', i.id, $event)" @flag="flag(i.id)" /></ul>
+            <p v-if="missing.length" role="status" class="mt-3 rounded-lg bg-warning text-warning-content p-3">ลูกค้ายังไม่ได้กรอก {{ missing.map((i) => i.label).join(', ') }} กด "เติมค่า" ก่อนยืนยัน</p>
+            <section v-for="g in docs" :key="g.id" class="mt-6"><div class="flex items-baseline justify-between gap-3 border-b-2 border-base-300 pb-1"><h3 class="font-semibold text-lg">{{ g.label }}</h3><span class="num" :class="doneIn(g) === g.items.length ? 'text-success font-semibold' : 'muted'">{{ doneIn(g) }}/{{ g.items.length }}</span></div>
+            <ul><CheckRow v-for="i in g.items" :key="i.id" :item="i" :check="r.checks[i.id]" :locked="!reviewing" :flagged="flagged.includes(i.id)" @set="run('setCheck', '', i.id, $event)" @flag="flag(i.id)" /></ul></section>
           </section>
         </template>
 

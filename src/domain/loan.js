@@ -31,7 +31,9 @@ export function settleDebt(debt, payoutDate, policy) {
 /** หัวใจของระบบ: input เดียวกัน + ระเบียบเดียวกัน = คำตอบเดียวกันเสมอ ทั้งฝั่งลูกค้าและเจ้าหน้าที่ */
 export function calculateLoan({ member, debts = [], plan, policy }) {
   const amount = nn(plan.amount)
-  const { months, stages, issue: stageIssue } = planRepayment(amount, monthsOf(plan), plan.steps, policy, fixedLast(plan))
+  // tryRate = ลูกค้าลองอัตราอื่น มีผลเฉพาะสัญญาใหม่ ดอกเบี้ยปิดสัญญาเก่ายังใช้อัตราสหกรณ์
+  const interestRate = plan.tryRate ?? policy.interestRate
+  const { months, stages, issue: stageIssue } = planRepayment(amount, monthsOf(plan), plan.steps, { ...policy, interestRate, payoutDate: plan.payoutDate }, fixedLast(plan))
   const coverYears = wholeYears(months)
   const age = yearBE(plan.payoutDate) - Number(member.birthYear || 0)
   const endAge = age + coverYears
@@ -56,11 +58,11 @@ export function calculateLoan({ member, debts = [], plan, policy }) {
   const releasedFromCoop = round2(amount - sharesToBuy - ownPayoff)
   const netCash = round2(releasedFromCoop - premium - externalPayoff)
 
-  const rawInstallment = pmt(policy.interestRate, months, amount)
+  const rawInstallment = pmt(interestRate, months, amount)
   const installment = stages[0].amount
   // ผ่อนหลายช่วง: ทุกเกณฑ์รายเดือนคิดจากช่วงที่จ่ายมากที่สุด ไม่ให้ช่วงแรกที่เบาบังภาระจริง
   const peakInstallment = Math.max(...stages.map((s) => s.amount))
-  const schedule = summarizeSchedule(amount, stages, policy.interestRate)
+  const schedule = summarizeSchedule(amount, stages, interestRate, { payoutDate: plan.payoutDate, dayBasis: policy.dayBasis })
 
   // หนี้ธนาคารปกติจ่ายเอง ไม่ได้ตัดผ่านสลิป จึงแยก "เหลือตามสลิป" กับ "เหลือใช้จริง"
   const viaSlip = (d) => d.type !== 'institution'
@@ -75,7 +77,7 @@ export function calculateLoan({ member, debts = [], plan, policy }) {
   const debtAfter = round2(peakInstallment + slipDebtLeft + selfPaidLeft)
 
   return {
-    payoutDate: plan.payoutDate, interestRate: policy.interestRate, shareRate: policy.shareRate,
+    payoutDate: plan.payoutDate, dayBasis: policy.dayBasis, interestRate, shareRate: policy.shareRate,
     amount, months, years: months / 12, coverYears, age, endAge,
     requiredShares, sharesToBuy,
     capital, insuredCapital, existingCapital, topUp, premium, premiumIsQuote,
@@ -84,7 +86,7 @@ export function calculateLoan({ member, debts = [], plan, policy }) {
     closing, staying, ownPayoff, externalPayoff, releasedFromCoop, netCash,
     rawInstallment, installment, peakInstallment, stages, stageIssue, ...schedule,
     salary, monthlyShare, otherDeductions, slipDebtLeft, selfPaidLeft,
-    slipLeft, slipLeftPct: salary ? (slipLeft * 100) / salary : 0,
+    slipLeft, slipLeftPct: salary ? Math.round(((slipLeft * 100) / salary) * 1e8) / 1e8 : 0, // เหลือ 20% พอดีต้องไม่กลายเป็น 19.999...
     pocketLeft: round2(slipLeft - selfPaidLeft),
     debtBefore, debtAfter, debtChange: round2(debtAfter - debtBefore),
   }

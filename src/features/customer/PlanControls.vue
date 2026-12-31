@@ -12,6 +12,7 @@ import Icon from '../../ui/Icon.vue'
 import DebtBoard from './DebtBoard.vue'
 import MissionCard from './MissionCard.vue'
 import { useKeepPlan } from './useKeepPlan.js'
+import RateAndPremium from './RateAndPremium.vue'
 import StageEditor from './StageEditor.vue'
 const draft = useDraft()
 const { policy } = usePolicy()
@@ -52,6 +53,7 @@ function fit() {
       <p v-if="!derived && maxMonths < policy.maxYears * 12" class="text-sm muted mt-1">อายุของคุณผ่อนได้ไม่เกิน {{ maxMonths }} งวด</p>
       <p v-if="derived" class="text-sm mt-1">ระบบคิดจำนวนงวดให้ จากยอดช่วงสุดท้ายที่คุณกำหนด</p>
     </div>
+    <RateAndPremium />
     <StageEditor />
     <DebtBoard v-if="draft.debts.length" />
     <label v-if="draft.member.existingInsurance > 0" class="flex items-center gap-3 min-h-11 cursor-pointer">

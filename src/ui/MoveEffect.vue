@@ -13,6 +13,7 @@ const cause = (c) => ({
   amount: () => (c.delta > 0 ? `กู้เพิ่ม ${baht(c.delta)}` : `กู้น้อยลง ${baht(-c.delta)}`),
   debt: () => `${c.close ? 'ปิด' : 'ไม่ปิด'}${c.debt.lender || DEBT_TYPES[c.debt.type].label}`,
   insurance: () => (c.topup ? 'ใช้ประกันเดิมต่อ' : 'ทำประกันใหม่เต็มทุน'),
+  rate: () => `ดอกเบี้ย ${+(c.from * 100).toFixed(2)}% เป็น ${+(c.to * 100).toFixed(2)}%`,
   date: () => 'เปลี่ยนวันจ่ายเงินกู้', edit: () => 'แก้ข้อมูลหนี้',
 }[c.kind]())
 const title = computed(() => props.move?.causes.map(cause).join(' และ '))

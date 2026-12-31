@@ -5,6 +5,7 @@ import { GENDERS, INSURANCE_LIMITS as L, insurableTerms, quotePremium } from '..
 import { usePolicy } from '../../stores/policy.js'
 import { baht, satang } from '../../ui/format.js'
 import FieldRow from '../../ui/FieldRow.vue'
+import LineChart from '../../ui/LineChart.vue'
 import MoneyInput from '../../ui/MoneyInput.vue'
 const store = usePolicy()
 const f = reactive({ gender: 'male', age: 35, years: 10, capital: 1000000 })
@@ -12,6 +13,12 @@ const quote = (years) => quotePremium({ ...f, years, discount: store.policy.insu
 const terms = computed(() => insurableTerms(f.gender, f.age))
 const q = computed(() => (terms.value.includes(f.years) && f.capital ? quote(f.years) : null))
 watch(terms, (t) => { if (t.length && !t.includes(f.years)) f.years = t[t.length - 1] })
+// เบี้ยของคนแต่ละอายุ ที่ทุนและจำนวนปีเดียวกัน เฉพาะอายุที่ตารางมีอัตรา
+const ages = Array.from({ length: L.maxAge - L.minAge + 1 }, (_, i) => L.minAge + i)
+const byAge = computed(() => Object.entries(GENDERS).map(([gender, name]) => ({
+  name, color: `var(--chart-${gender})`,
+  points: ages.filter((a) => insurableTerms(gender, a).includes(f.years)).map((a) => ({ x: a, y: quotePremium({ gender, age: a, years: f.years, capital: f.capital, discount: store.policy.insuranceDiscount }).premium })),
+})))
 const off = computed(() => +(store.policy.insuranceDiscount * 100).toFixed(2))
 </script>
 <template>
@@ -43,5 +50,7 @@ const off = computed(() => +(store.policy.insuranceDiscount * 100).toFixed(2))
         </button>
       </section>
     </div>
+    <section v-if="q && byAge[0].points.length > 1" class="panel"><h2>เบี้ยเปลี่ยนตามอายุอย่างไร</h2><p class="muted mb-4">ทุน {{ baht(f.capital) }} บาท คุ้มครอง {{ f.years }} ปี แตะกราฟเพื่อเลือกอายุ</p>
+      <LineChart label="เบี้ยประกันสุทธิตามอายุ ชายและหญิง" :series="byAge" :at="f.age" :x-text="(x) => `อายุ ${x} ปี`" :y-text="baht" @pick="f.age = $event" /></section>
   </div>
 </template>

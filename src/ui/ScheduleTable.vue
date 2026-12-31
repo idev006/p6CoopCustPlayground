@@ -5,7 +5,7 @@ import { baht, satang, stagesOf, thaiDate } from './format.js'
 import StageList from './StageList.vue'
 const props = defineProps({ result: Object, rate: Number, payoutDate: String })
 const monthly = ref(false)
-const rows = computed(() => buildSchedule(props.result.amount, stagesOf(props.result), props.rate) ?? [])
+const rows = computed(() => buildSchedule(props.result.amount, stagesOf(props.result), props.rate, props.result) ?? [])
 const years = computed(() => byYear(rows.value))
 const total = computed(() => totalOf(rows.value))
 const show = (n) => (monthly.value ? satang(n) : baht(n))
@@ -14,6 +14,7 @@ const last = computed(() => rows.value[rows.value.length - 1])
 <template>
   <div v-if="last">
     <p>จ่าย {{ rows.length }} งวด งวดสุดท้าย {{ thaiDate(installmentDate(payoutDate, rows.length)) }} จำนวน {{ satang(last.payment) }} บาท</p>
+    <p v-if="rows[0].days != null" class="text-sm muted num mt-1">ดอกเบี้ยคิดรายวัน: เงินต้นคงเหลือ × {{ +(rate * 100).toFixed(2) }}% × จำนวนวัน ÷ {{ result.dayBasis }} งวดแรกนับจากวันรับเงิน {{ rows[0].days }} วัน</p>
     <StageList :result="result" class="mt-2" />
     <div role="group" aria-label="เลือกมุมมอง" class="join my-3">
       <button type="button" class="btn join-item" :class="{ 'btn-primary': !monthly }" :aria-pressed="!monthly" @click="monthly = false">รายปี</button>
