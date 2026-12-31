@@ -1,0 +1,80 @@
+<script setup>
+import { computed, ref } from 'vue'
+import { GOALS } from '../../domain/gates.js'
+import { useDraft } from '../../stores/draft.js'
+import { baht, payText, pct, termText } from '../../ui/format.js'
+import { flowOf } from '../../ui/flow.js'
+import CoinFlow from '../../ui/CoinFlow.vue'
+import MeterBoard from '../../ui/MeterBoard.vue'
+import MoveEffect from '../../ui/MoveEffect.vue'
+import GateList from '../../ui/GateList.vue'
+import TermPicker from '../../ui/TermPicker.vue'
+import ScheduleTable from '../../ui/ScheduleTable.vue'
+import Icon from '../../ui/Icon.vue'
+import StepBar from '../../ui/StepBar.vue'
+import TweenNumber from '../../ui/TweenNumber.vue'
+import CustomerFrame from './CustomerFrame.vue'
+import MoneyTrail from './MoneyTrail.vue'
+import PlanControls from './PlanControls.vue'
+import SavedPlans from './SavedPlans.vue'
+const draft = useDraft()
+const r = computed(() => draft.result)
+const tab = ref('terms')
+const tabs = [
+  { id: 'terms', label: 'จำนวนงวด', icon: 'bars' }, { id: 'saved', label: 'เทียบแผน', icon: 'bookmark' },
+  { id: 'schedule', label: 'ตารางผ่อน', icon: 'table' }, { id: 'how', label: 'วิธีคิด', icon: 'list' },
+]
+// เปลี่ยนเฉพาะเมื่อเริ่มขยับครั้งใหม่ ระหว่างลากจึงไม่เด้งซ้ำ
+const moveKey = computed(() => draft.moveNo)
+const meterOf = { lighter: 'monthly', cheap: 'cost', cash: 'cash' }
+const all = computed(() => draft.passed === draft.gates.length)
+</script>
+<template>
+  <CustomerFrame :current="1" now="ปรับตัวเลขแล้วดูเงินขยับ" :goal="`${GOALS[draft.plan.goal].label} และผ่านครบทุกข้อ`">
+    <section class="bg-[#2b2860] text-white">
+      <div class="wrap py-6 grid lg:grid-cols-[1.25fr_1fr] gap-6 items-start">
+        <div class="lg:sticky lg:top-4 min-w-0">
+          <h1 class="!text-2xl sm:!text-3xl"><span class="whitespace-nowrap">{{ r.stages.length > 1 ? 'เริ่มผ่อนเดือนละ' : 'ผ่อนเดือนละ' }} <TweenNumber :value="r.installment" /></span> <span class="whitespace-nowrap">{{ r.netCash < 0 ? 'แต่เงินยังขาด' : 'เหลือเข้ากระเป๋า' }} <TweenNumber :value="Math.abs(r.netCash)" /></span></h1>
+          <p class="opacity-90 mt-1">กู้ {{ baht(r.amount) }} บาท ผ่อน {{ termText(r.years) }} ดอกเบี้ยรวม {{ baht(r.totalInterest) }} บาท</p>
+          <p v-if="r.stages.length > 1" class="mt-1 num">แบ่ง {{ r.stages.length }} ช่วง เดือนละ {{ payText(r) }} บาท</p>
+          <p v-if="r.stageIssue" class="mt-1 text-[#ffd98a]">ช่วงที่ {{ r.stageIssue.at + 1 }} ยังใช้ไม่ได้ ตัวเลขตอนนี้คิดแบบเท่ากันทุกงวดไปก่อน</p>
+          <p v-if="r.premiumNote" class="mt-1 text-[#ffd98a]">เบี้ยประกันยังไม่แน่นอน: {{ r.premiumNote }}</p>
+          <CoinFlow class="mt-2" :flow="flowOf(r)" :total="r.amount" :happy="draft.board.mission.done" />
+          <MeterBoard class="mt-4" :meters="draft.board.meters" :ok="all" :active="meterOf[draft.plan.goal]" />
+        </div>
+        <PlanControls />
+      </div>
+    </section>
+    <div class="wrap py-6 grid gap-6">
+      <section>
+        <h2 class="mb-3">{{ all ? 'แผนนี้ผ่านครบทุกข้อ' : `ผ่านแล้ว ${draft.passed} จาก ${draft.gates.length} ข้อ` }}</h2>
+        <GateList :gates="draft.gates" />
+      </section>
+      <section class="panel">
+        <div role="tablist" aria-label="รายละเอียดของแผน" class="grid grid-cols-4 gap-1 rounded-lg bg-base-200 p-1 mb-5">
+          <button v-for="t in tabs" :id="`tab-${t.id}`" :key="t.id" type="button" role="tab" aria-controls="plan-detail" :aria-selected="tab === t.id" class="flex flex-col sm:flex-row items-center justify-center gap-x-2 gap-y-0.5 min-h-12 py-1.5 rounded-md cursor-pointer text-[0.85rem] sm:text-base leading-tight" :class="tab === t.id ? 'bg-base-100 text-primary font-semibold shadow-sm' : 'hover:bg-base-300/60'" @click="tab = t.id"><Icon :name="t.icon" />{{ t.label }}</button>
+        </div>
+        <div id="plan-detail" :key="tab" role="tabpanel" :aria-labelledby="`tab-${tab}`" class="tab-in">
+          <template v-if="tab === 'terms'">
+            <h2>ผ่อนสั้นหรือยาวดี</h2>
+            <p class="muted mb-3">ผ่อนนานค่างวดเบา แต่จ่ายดอกเบี้ยและเบี้ยประกันมากขึ้น แตะเพื่อเลือก<template v-if="r.stages.length > 1"> ค่างวดในตารางนี้คิดแบบเท่ากันทุกงวด</template></p>
+            <TermPicker :terms="draft.terms" :years="draft.plan.years" @pick="draft.plan.years = $event" />
+          </template>
+          <SavedPlans v-else-if="tab === 'saved'" />
+          <template v-else-if="tab === 'schedule'"><h2 class="mb-1">ตารางผ่อน</h2><ScheduleTable :result="r" :rate="draft.input.policy.interestRate" :payout-date="draft.plan.payoutDate" /></template>
+          <template v-else><h2 class="mb-3">วิธีคิดทีละบรรทัด</h2><MoneyTrail :result="r" /></template>
+        </div>
+      </section>
+    </div>
+    <StepBar :back="{ to: '/me', label: 'ข้อมูลของฉัน' }">
+      <template #top><MoveEffect v-if="draft.move" :key="moveKey" class="move-in pb-2" :move="draft.move" /></template>
+      <dl class="flex justify-center gap-4 sm:gap-10 leading-tight">
+        <div><dt class="text-sm muted">{{ r.stages.length > 1 ? 'ค่างวดสูงสุด' : 'ค่างวด' }}</dt><dd class="font-semibold"><TweenNumber :value="r.peakInstallment" /></dd></div>
+        <div class="hidden sm:block"><dt class="text-sm muted">เข้ากระเป๋า</dt><dd class="font-semibold" :class="{ 'text-error': r.netCash < 0 }"><TweenNumber :value="r.netCash" /></dd></div>
+        <div class="hidden min-[480px]:block"><dt class="text-sm muted">เงินเดือนเหลือ</dt><dd class="font-semibold num">{{ pct(r.slipLeftPct) }}</dd></div>
+        <div><dt class="text-sm muted">ผ่าน</dt><dd class="font-semibold num" :class="all ? 'text-success' : 'text-warning'">{{ draft.passed }}/{{ draft.gates.length }}</dd></div>
+      </dl>
+      <template #next><router-link to="/review" class="btn btn-primary">ตรวจและส่ง<Icon name="next" /></router-link></template>
+    </StepBar>
+  </CustomerFrame>
+</template>

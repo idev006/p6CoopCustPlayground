@@ -1,0 +1,14 @@
+// ชั้น Domain: ฟังก์ชันบริสุทธิ์ ไม่รู้จัก Vue, localStorage หรือ API ใด ๆ
+export const round2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100
+export const nn = (n) => Math.max(0, Number(n) || 0)
+export const sum = (list, pick = (x) => x) => round2(list.reduce((t, x) => t + (Number(pick(x)) || 0), 0))
+
+/** เทียบเท่า ROUNDUP(x,-2) ใน Excel เมื่อ step = 100 */
+export const roundUpTo = (n, step = 100) => (n <= 0 ? 0 : Math.ceil(n / step - 1e-9) * step)
+
+/** เทียบเท่า -PMT(rate/12, months, principal) */
+export function pmt(annualRate, months, principal) {
+  if (months <= 0 || principal <= 0) return 0
+  const r = annualRate / 12
+  return r === 0 ? principal / months : (principal * r) / (1 - (1 + r) ** -months)
+}

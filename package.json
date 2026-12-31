@@ -1,0 +1,28 @@
+{
+  "name": "p6-coop-loan-playground",
+  "private": true,
+  "version": "3.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build && node scripts/export-html.mjs",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@fontsource/prompt": "^6.0.2",
+    "@fontsource/sarabun": "^6.0.2",
+    "pinia": "^4.1.1",
+    "three": "^0.188.0",
+    "vue": "^3.5.48",
+    "vue-router": "^5.7.7"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@vitejs/plugin-vue": "^6.1.2",
+    "daisyui": "^5.8.3",
+    "tailwindcss": "^4.3.5",
+    "vite": "^8.4.6",
+    "vite-plugin-singlefile": "^2.3.4",
+    "vitest": "^5.1.2"
+  }
+}

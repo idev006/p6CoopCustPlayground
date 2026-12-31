@@ -1,0 +1,103 @@
+@import 'tailwindcss';
+@import './fonts.css';
+@plugin 'daisyui' { themes: false; }
+
+@plugin 'daisyui/theme' {
+  name: 'coop'; default: true; color-scheme: light;
+  --color-base-100: #ffffff; --color-base-200: #f4f3fb; --color-base-300: #dddaf0; --color-base-content: #1f1c3a;
+  --color-primary: #3b3789; --color-primary-content: #ffffff;
+  --color-secondary: #0d6566; --color-secondary-content: #ffffff;
+  --color-accent: #f2b72c; --color-accent-content: #2b2005;
+  --color-neutral: #2b2860; --color-neutral-content: #ffffff;
+  --color-info: #1f5f9e; --color-info-content: #ffffff;
+  --color-success: #17713f; --color-success-content: #ffffff;
+  --color-warning: #8f5600; --color-warning-content: #ffffff;
+  --color-error: #b3263d; --color-error-content: #ffffff;
+  --radius-box: 1rem; --radius-field: 0.6rem; --radius-selector: 0.6rem; --border: 1px; --depth: 0; --noise: 0;
+}
+@plugin 'daisyui/theme' {
+  name: 'coopnight'; color-scheme: dark;
+  --color-base-100: #211f3d; --color-base-200: #171530; --color-base-300: #413d6b; --color-base-content: #eceaf9;
+  --color-primary: #b3affc; --color-primary-content: #1b1840;
+  --color-secondary: #6fd3cb; --color-secondary-content: #06302f;
+  --color-accent: #f7c64a; --color-accent-content: #2b2005;
+  --color-neutral: #100e26; --color-neutral-content: #eceaf9;
+  --color-info: #8dc0f2; --color-info-content: #0b2540;
+  --color-success: #72d79c; --color-success-content: #06301a;
+  --color-warning: #f3b95f; --color-warning-content: #331f00;
+  --color-error: #ff97a3; --color-error-content: #450812;
+  --radius-box: 1rem; --radius-field: 0.6rem; --radius-selector: 0.6rem; --border: 1px; --depth: 0; --noise: 0;
+}
+
+:root { --coin-shares: #9d99f5; --coin-premium: #55c9bd; --coin-debts: #ff7d6e; --coin-pocket: #ffcb3d; }
+
+/* มุมเจ้าหน้าที่ใช้สีเขียวเข้มทั้งหน้า จะได้รู้ทันทีว่าอยู่ฝั่งไหน */
+.staff-area { --color-primary: var(--color-secondary); --color-primary-content: var(--color-secondary-content); }
+
+@layer base {
+  html, body { font-family: 'Prompt', 'Noto Sans Thai', 'Leelawadee UI', sans-serif; }
+  body { @apply bg-base-200 text-base-content; font-size: 16px; line-height: 1.6; overflow-x: clip; }
+  h1 { @apply text-[1.75rem] sm:text-4xl font-semibold leading-tight text-balance; }
+  h2 { @apply text-xl sm:text-2xl font-semibold leading-snug; }
+  h3 { @apply text-base font-semibold; }
+  :focus-visible { outline: 3px solid var(--color-accent); outline-offset: 2px; }
+}
+@utility num { font-variant-numeric: tabular-nums; }
+@utility muted { color: color-mix(in oklab, currentColor 74%, transparent); }
+@utility wrap { width: 100%; max-width: 76rem; margin-inline: auto; padding-inline: 1rem; @media (min-width: 640px) { padding-inline: 1.5rem; } }
+@utility panel { background: var(--color-base-100); border-radius: var(--radius-box); padding: 1rem; @media (min-width: 640px) { padding: 1.5rem; } }
+
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; } }
+
+/* การเคลื่อนไหว: ใช้บอกทิศทางและผลของการกระทำเท่านั้น */
+.app-header { view-transition-name: app-header; }
+.journey { view-transition-name: journey; }
+.journey-marker { view-transition-name: journey-marker; }
+.stepbar { view-transition-name: stepbar; }
+::view-transition-group(*) { animation-duration: .36s; animation-timing-function: cubic-bezier(.3, .8, .3, 1); }
+::view-transition-old(root) { animation: page-out .16s ease-in both; }
+::view-transition-new(root) { animation: page-in .3s cubic-bezier(.2, .8, .3, 1) both; }
+[data-slide='next'] { --slide: 36px; }
+[data-slide='back'] { --slide: -36px; }
+@keyframes page-out { to { opacity: 0; } }
+@keyframes page-in { from { opacity: 0; transform: translateX(var(--slide, 0)); } }
+.lift { transition: transform .18s ease, box-shadow .18s ease; }
+.lift:hover { transform: translateY(-4px); box-shadow: 0 10px 24px rgb(31 28 58 / .16); }
+.lift:active { transform: translateY(-1px); }
+.tab-in, .move-in { animation: settle .24s cubic-bezier(.2, .8, .3, 1); }
+/* คำถามถัดไปเข้าจากขวา ย้อนกลับเข้าจากซ้าย เหมือนตอนเปลี่ยนหน้า */
+.question-in { animation: page-in .28s cubic-bezier(.2, .8, .3, 1); }
+@keyframes settle { from { opacity: 0; transform: translateY(8px); } }
+.path-fill { transform-origin: left top; animation: fill-x .5s ease-out both; }
+@media (max-width: 639px) { .path-fill { animation-name: fill-y; } }
+.path-down { animation-name: fill-y; }
+@keyframes fill-x { from { transform: scaleX(0); } }
+@keyframes fill-y { from { transform: scaleY(0); } }
+.path-here { animation: here 2.2s ease-in-out infinite; }
+@keyframes here { 50% { box-shadow: 0 0 0 8px rgb(242 183 44 / .28); } }
+.mission-won { animation: won .5s cubic-bezier(.3, 1.6, .5, 1); }
+@keyframes won { from { transform: scale(.94); } 50% { transform: scale(1.03); } }
+.draw-check path { stroke-dasharray: 20; animation: draw .4s ease-out both; }
+@keyframes draw { from { stroke-dashoffset: 20; } }
+
+/* แบบฟอร์ม A4 */
+.sheet { font-family: 'Sarabun', 'TH Sarabun New', sans-serif; background: #fff; color: #111; width: 210mm; min-height: 296mm; padding: 13mm 14mm; font-size: 13px; line-height: 1.45; position: relative; }
+.sheet table { width: 100%; border-collapse: collapse; }
+.sheet .grid-table :is(th, td) { border: 1px solid #333; padding: 3px 6px; }
+.sheet .grid-table th { font-weight: 700; background: #ececf4; text-align: center; }
+.sheet .r, .sheet .grid-table th.r { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sheet h2 { font-size: 20px; font-weight: 700; text-align: center; }
+.sheet h3 { font-size: 13.5px; font-weight: 700; margin: 10px 0 4px; }
+.sheet .fill { border-bottom: 1px dotted #555; padding: 0 4px; font-weight: 700; min-height: 1.45em; }
+@page { size: A4; margin: 0; }
+@media print {
+  .no-print { display: none !important; }
+  html, body { background: #fff !important; }
+  .sheet { box-shadow: none !important; margin: 0 !important; break-after: page; }
+  .sheet:last-child { break-after: auto; }
+  .sheet-scroll { overflow: visible !important; padding: 0 !important; }
+  * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+}
+
+/* การ์ดหนี้ระหว่างลาก ลอยเหนือทุกช่อง */
+.debt-card.is-dragging { position: relative; z-index: 30; cursor: grabbing; box-shadow: 0 12px 28px rgb(0 0 0 / .28); outline: 2px solid var(--color-primary); }

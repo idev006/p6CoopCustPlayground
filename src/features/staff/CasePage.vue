@@ -1,0 +1,131 @@
+<script setup>
+import { computed, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import { calculateLoan } from '../../domain/loan.js'
+import { evaluateGates } from '../../domain/gates.js'
+import { buildJournal, buildTransfers } from '../../domain/journal.js'
+import { checklistOf, effectiveInput, verifyBlockers } from '../../application/loanRequests.js'
+import { useRequests } from '../../stores/requests.js'
+import { useSession } from '../../stores/session.js'
+import { baht, pct, satang, signed, termText, thaiDate } from '../../ui/format.js'
+import { useToast } from '../../ui/useToast.js'
+import ConfirmDialog from '../../ui/ConfirmDialog.vue'
+import FieldRow from '../../ui/FieldRow.vue'
+import GateList from '../../ui/GateList.vue'
+import StageList from '../../ui/StageList.vue'
+import StatusBadge from '../../ui/StatusBadge.vue'
+import CheckRow from './CheckRow.vue'
+import JournalTable from './JournalTable.vue'
+import StaffFrame from './StaffFrame.vue'
+const props = defineProps({ id: String })
+const router = useRouter()
+const requests = useRequests()
+const session = useSession()
+const { attempt } = useToast()
+const r = computed(() => requests.byId(props.id))
+const actor = computed(() => ({ role: 'staff', name: session.staffName.trim() || 'เจ้าหน้าที่' }))
+const items = computed(() => checklistOf(r.value))
+const done = computed(() => items.value.filter((i) => r.value.checks[i.id]?.done).length)
+const asked = computed(() => calculateLoan(r.value.input))
+const input = computed(() => effectiveInput(r.value))
+const now = computed(() => calculateLoan(input.value))
+const gates = computed(() => evaluateGates(now.value, input.value))
+const journal = computed(() => buildJournal(now.value))
+const transfers = computed(() => buildTransfers(now.value, input.value.member.name))
+const blockers = computed(() => verifyBlockers(r.value))
+const reviewing = computed(() => r.value.status === 'reviewing')
+const stage = computed(() => (['verified', 'recorded'].includes(r.value.status) ? 1 : 0))
+const flagged = ref([...r.value.flagged])
+const note = ref('')
+const back = ref(null)
+const commit = ref(null)
+const diff = [['ค่างวดเริ่มต้น', 'installment'], ['ซื้อหุ้นเพิ่ม', 'sharesToBuy'], ['เบี้ยประกัน', 'premium'], ['ปิดหนี้', 'payoff'], ['จ่ายสมาชิก', 'netCash'], ['เงินเดือนเหลือ', 'slipLeft']]
+const val = (x, k) => (k === 'payoff' ? x.ownPayoff + x.externalPayoff : x[k])
+const run = (name, ok, ...args) => attempt(() => requests.run(name, props.id, ...args), ok)
+const flag = (id) => { flagged.value = flagged.value.includes(id) ? flagged.value.filter((x) => x !== id) : [...flagged.value, id] }
+const terms = (patch) => run('setTerms', 'เปลี่ยนเงื่อนไขแล้ว กรุณาตรวจดอกเบี้ยและเบี้ยประกันอีกครั้ง', patch)
+async function record() { if (await run('record', 'บันทึกแล้ว แบบฟอร์มพร้อมพิมพ์', actor.value)) router.push(`/staff/case/${props.id}/forms`) }
+</script>
+<template>
+  <StaffFrame :request="r" :current="stage" :now="stage ? 'ดูยอดบัญชีและยอดโอนก่อนบันทึก' : 'เทียบตัวเลขลูกค้ากับเอกสารจริงทีละบรรทัด'" :goal="stage ? 'บันทึกและได้เลขที่สัญญา' : 'ยืนยันให้ครบทุกรายการ'">
+    <div class="wrap py-6 grid lg:grid-cols-[1.7fr_1fr] gap-6 items-start">
+      <div class="grid gap-6 min-w-0">
+        <header>
+          <div class="flex flex-wrap items-center gap-3"><span class="num">{{ r.id }}</span><StatusBadge :status="r.status" /></div>
+          <h1 class="!text-2xl sm:!text-3xl mt-1">{{ r.input.member.name }}</h1>
+          <p class="muted">ขอกู้ {{ baht(r.input.plan.amount) }} บาท ผ่อน {{ termText(r.input.plan.years) }}<template v-if="r.input.member.unit"> · {{ r.input.member.unit }}</template></p>
+          <StageList :result="now" class="mt-1" />
+        </header>
+
+        <div v-if="r.status === 'submitted'" class="panel flex flex-wrap items-center justify-between gap-4">
+          <p>เปิดตรวจแล้วลูกค้าจะเห็นว่าคำขอกำลังดำเนินการ</p>
+          <button type="button" class="btn btn-secondary btn-lg" @click="run('startReview', '', actor)">เริ่มตรวจคำขอนี้</button>
+        </div>
+        <div v-if="r.status === 'returned'" class="panel"><h2>รอลูกค้าแก้ไข</h2><p class="whitespace-pre-line mt-1">{{ r.returnNote }}</p></div>
+
+        <template v-if="!stage">
+          <section class="panel">
+            <h2>เงื่อนไขการคำนวณ</h2>
+            <div class="grid sm:grid-cols-2 gap-4 mt-3">
+              <FieldRow label="วันจ่ายเงินกู้" :hint="`${thaiDate(r.staff.payoutDate)} ใช้คิดดอกเบี้ยปิดสัญญาเก่า`"><input type="date" class="input w-full h-11 text-base" :value="r.staff.payoutDate" :disabled="!reviewing" @change="$event.target.value && terms({ payoutDate: $event.target.value })" /></FieldRow>
+              <FieldRow label="ต้องมีหุ้นอย่างน้อย" hint="ใน Excel พบทั้งสองอัตรา เลือกตามระเบียบที่ใช้กับเคสนี้">
+                <select class="select w-full h-11 text-base" :value="r.staff.shareRate" :disabled="!reviewing" @change="terms({ shareRate: Number($event.target.value) })">
+                  <option v-for="x in [...new Set([0.12, 0.15, r.staff.shareRate])].sort()" :key="x" :value="x">{{ +(x * 100).toFixed(2) }}% ของยอดกู้</option>
+                </select>
+              </FieldRow>
+            </div>
+          </section>
+          <section class="panel">
+            <div class="flex flex-wrap items-baseline justify-between gap-2"><h2>รายการตรวจ</h2><span class="num font-semibold">{{ done }}/{{ items.length }}</span></div>
+            <progress class="progress progress-secondary w-full" :value="done" :max="items.length" aria-label="ความคืบหน้าการตรวจ"></progress>
+            <ul class="mt-2"><CheckRow v-for="i in items" :key="i.id" :item="i" :check="r.checks[i.id]" :locked="!reviewing" :flagged="flagged.includes(i.id)" @set="run('setCheck', '', i.id, $event)" @flag="flag(i.id)" /></ul>
+          </section>
+        </template>
+
+        <section v-else class="panel">
+          <div class="flex flex-wrap items-center justify-between gap-2"><h2>รายการลงบัญชี</h2><span class="badge badge-soft" :class="journal.balanced ? 'badge-success' : 'badge-error'">{{ journal.balanced ? 'เดบิตเท่ากับเครดิต' : 'ยอดไม่ดุล' }}</span></div>
+          <div class="overflow-x-auto mt-3 [&_table]:w-full [&_table]:min-w-[36rem] [&_:is(th,td)]:p-2 [&_:is(th,td)]:border-b [&_:is(th,td)]:border-base-300 [&_th]:text-left [&_th]:font-semibold [&_.r]:text-right [&_.r]:tabular-nums"><JournalTable :journal="journal" /></div>
+          <h2 class="mt-6">โอนผ่าน KTB</h2>
+          <dl class="mt-1 num"><div v-for="t in transfers.items" :key="t.to + t.note" class="flex justify-between gap-4 py-2 border-b border-base-300"><dt>{{ t.to }}<span class="block text-sm muted">{{ t.note }}</span></dt><dd>{{ satang(t.amount) }}</dd></div>
+            <div class="flex justify-between gap-4 py-2 font-semibold"><dt>รวม</dt><dd>{{ satang(transfers.total) }}</dd></div></dl>
+        </section>
+      </div>
+
+      <aside class="grid gap-4 lg:sticky lg:top-4 min-w-0">
+        <section class="panel">
+          <h2>ผลหลังตรวจ</h2>
+          <table class="table num mt-2 [&_:is(td,th)]:text-[0.95rem] [&_:is(td,th)]:py-1.5 [&_:is(td,th)]:px-1.5">
+            <thead class="text-base-content"><tr><th class="pl-0"></th><th class="text-right">ลูกค้า</th><th class="text-right !pr-0">ตรวจแล้ว</th></tr></thead>
+            <tbody><tr v-for="[label, k] in diff" :key="k"><th class="font-normal pl-0">{{ label }}</th><td class="text-right">{{ baht(val(asked, k)) }}</td><td class="text-right pr-0"><b class="font-semibold">{{ baht(val(now, k)) }}</b><span v-if="baht(val(asked, k)) !== baht(val(now, k))" class="block text-sm text-warning">{{ signed(val(now, k) - val(asked, k)) }}</span></td></tr></tbody>
+          </table>
+          <p class="mt-2">เงินเดือนเหลือ <b class="font-semibold num">{{ pct(now.slipLeftPct) }}</b> ผ่อนจบอายุ <b class="font-semibold num">{{ now.endAge }}</b></p>
+          <p v-if="now.premiumNote" class="text-sm text-warning mt-1">{{ now.premiumNote }} ต้องใช้ใบคำนวณของสหประกันชีวิต</p>
+          <ul v-if="gates.some((g) => !g.ok && g.id !== 'goal')" class="mt-2 text-error"><li v-for="g in gates.filter((g) => !g.ok && g.id !== 'goal')" :key="g.id">ไม่ผ่าน: {{ g.label }}</li></ul>
+        </section>
+        <section v-if="reviewing || r.status === 'verified'" class="panel grid gap-3">
+          <FieldRow label="ผู้ตรวจ"><input class="input w-full h-11 text-base" :value="session.staffName" @change="session.setStaffName($event.target.value)" /></FieldRow>
+          <template v-if="reviewing">
+            <button type="button" class="btn btn-secondary btn-lg" :disabled="blockers.length > 0 || requests.busy" @click="run('verify', 'ยืนยันแล้ว ตรวจยอดบัญชีก่อนบันทึก', actor)">ยืนยันว่าถูกต้อง</button>
+            <p v-for="b in blockers" :key="b" class="text-sm muted -mt-1">{{ b }}</p>
+            <button type="button" class="btn btn-outline btn-error" @click="back.open()">ส่งกลับให้ลูกค้าแก้<template v-if="flagged.length"> ({{ flagged.length }} จุด)</template></button>
+          </template>
+          <template v-else>
+            <button type="button" class="btn btn-secondary btn-lg" :disabled="requests.busy" @click="commit.open()">บันทึกลงระบบ</button>
+            <button type="button" class="btn btn-ghost" @click="run('reopen', 'เปิดให้ตรวจใหม่แล้ว', actor)">กลับไปตรวจใหม่</button>
+          </template>
+        </section>
+        <router-link v-if="r.record" :to="`/staff/case/${r.id}/forms`" class="btn btn-secondary btn-lg">เปิดแบบฟอร์ม</router-link>
+      </aside>
+      <section v-if="!stage" class="lg:col-span-2"><h2 class="mb-3">เกณฑ์ของแผนนี้</h2><GateList :gates="gates" /></section>
+    </div>
+    <ConfirmDialog ref="back" title="ส่งกลับให้ลูกค้าแก้ไข" confirm="ส่งกลับ" tone="btn-error" :disabled="!note.trim()" @confirm="run('returnToCustomer', 'ส่งกลับให้ลูกค้าแล้ว', { note, flagged }, actor)">
+      <p v-if="flagged.length" class="mb-3">จุดที่เลือกไว้: {{ items.filter((i) => flagged.includes(i.id)).map((i) => i.label).join(', ') }}</p>
+      <label for="note" class="font-medium">บอกลูกค้าว่าต้องแก้อะไร</label>
+      <textarea id="note" v-model="note" rows="3" class="textarea w-full text-base mt-1"></textarea>
+    </ConfirmDialog>
+    <ConfirmDialog ref="commit" title="บันทึกลงระบบ?" confirm="บันทึก" tone="btn-secondary" @confirm="record">
+      <p>ระบบจะออกเลขที่สัญญาและล็อกตัวเลขชุดนี้ แก้ไขภายหลังไม่ได้</p>
+      <p class="mt-2">ยอดกู้ <b class="font-semibold num">{{ satang(now.amount) }}</b> จ่ายสมาชิก <b class="font-semibold num">{{ satang(now.netCash) }}</b> บาท</p>
+    </ConfirmDialog>
+  </StaffFrame>
+</template>

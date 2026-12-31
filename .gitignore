@@ -1,0 +1,8 @@
+node_modules/
+dist/
+
+# มีข้อมูลสมาชิกจริง หรือเป็นเอกสารต้นทางที่ไม่เผยแพร่ ห้ามนำขึ้น repo
+*.xlsx
+*.xls
+coop_loan_playground_v2.html
+.env*
