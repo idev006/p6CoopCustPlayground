@@ -1,5 +1,6 @@
 // สิ่งที่ลูกค้าเปลี่ยนระหว่างการส่งสองครั้ง เจ้าหน้าที่จะได้ไม่ต้องไล่หาเองว่าอะไรต่างจากรอบก่อน
 import { calculateLoan } from './loan.js'
+import { DEFAULT_POLICY, POLICY_FIELDS } from './policy.js'
 import { nameOfDebt } from './memberFile.js'
 import { monthsOf } from './repayment.js'
 import { endedStages } from './stageFile.js'
@@ -26,11 +27,24 @@ const linesOf = (input) => [
 ]
 
 /** คืน [{ id, label, kind, from, to }] หนี้ที่เพิ่มหรือลบทั้งก้อนแจ้งแยกแล้วใน debtNotes จึงไม่ซ้ำที่นี่ */
-export function changesBetween(before, after) {
+export function changesBetween(was, after) {
+  const before = { ...was, policy: after.policy } // ผลจากระเบียบแจ้งแยกใน ruleChanges ไม่ใช่สิ่งที่ลูกค้าแก้
   const kept = (id) => !id.startsWith('debt.') || [before, after].every((x) => x.debts.some((d) => d.id === id.split('.')[1]))
   const old = new Map(linesOf(before).map((l) => [l.id, l])), now = new Map(linesOf(after).map((l) => [l.id, l]))
   return [...new Set([...now.keys(), ...old.keys()])].filter(kept).map((id) => {
     const a = old.get(id), b = now.get(id), { label, kind } = b ?? a
     return { id, label, kind, from: a?.value ?? null, to: b?.value ?? null }
   }).filter((c) => (c.from ?? '') !== (c.to ?? '') && !(c.kind === 'money' && !Number(c.from) && !Number(c.to)))
+}
+
+const ruleText = (f, v) => (f.options ? f.options.find(([k]) => k === v)?.[1] ?? '' : `${money(f.percent ? +(v * 100).toFixed(2) : v)}${f.unit.startsWith('%') ? '%' : ` ${f.unit}`}`)
+const EFFECTS = [['ค่างวด', (r) => r.peakInstallment], ['ซื้อหุ้นเพิ่ม', (r) => r.sharesToBuy], ['เบี้ยประกัน', (r) => r.premium], ['เงินที่ได้รับ', (r) => r.netCash]]
+/** ระเบียบที่เปลี่ยนตั้งแต่ส่งครั้งก่อน และผลต่อแผนเดิมที่ลูกค้ายังไม่ได้แก้ คืน [{ label, from, to }] */
+export function ruleChanges(before, policy) {
+  const old = { ...DEFAULT_POLICY, ...before.policy }
+  const rules = POLICY_FIELDS.filter((f) => old[f.key] !== policy[f.key]).map((f) => ({ label: f.label, from: ruleText(f, old[f.key]), to: ruleText(f, policy[f.key]) }))
+  if (!rules.length) return []
+  const a = calculateLoan(before), b = calculateLoan({ ...before, policy })
+  const text = (n) => money(Math.round(n))
+  return [...rules, ...EFFECTS.map(([label, of]) => ({ label, from: text(of(a)), to: text(of(b)) })).filter((e) => e.from !== e.to)]
 }

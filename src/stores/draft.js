@@ -119,11 +119,13 @@ export const useDraft = defineStore('draft', () => {
   /** ต่อจากหน้าถามเร็ว: ช่องที่กรอกแล้วติดมาด้วย ที่เหลือถามต่อ */
   const startFrom = ({ member: m, debts: d, plan: p }) => begin({ member: m, debts: d, plan: { ...p, start: 'keep' }, answers: 0 })
   /** แผนที่เล่นอยู่ต่างจากคำขอนี้ไหม ต่าง = ต้องถามก่อนแทนที่ */
-  const differsFrom = (r) => {
-    if (!started.value || editingId.value === r.id) return false
-    const key = ({ member: m, debts: d, plan: p }) => JSON.stringify([m.name, m.birthYear, m.salary, m.shares, d.map((x) => [x.type, x.lender, x.balance, x.monthly, x.close]), p.amount, monthsOf(p), p.steps ?? [], p.lastAmount ?? null])
-    return key(input.value) !== key(r.input)
+  const samePlan = (r) => {
+    const key = ({ member: m, debts: d, plan: p }) => JSON.stringify([m.name, m.birthYear, m.gender, m.salary, m.shares, d.map((x) => [x.type, x.lender, x.balance, x.monthly, x.close]), p.amount, monthsOf(p), p.steps ?? [], p.lastAmount ?? null, p.insuranceMode ?? 'full'])
+    return key(input.value) === key(r.input)
   }
+  const differsFrom = (r) => started.value && editingId.value !== r.id && !samePlan(r)
+  /** แก้คำขอนี้แล้วจะเสียอะไร: draft = แผนที่ยังไม่เคยส่ง, saved = แผนที่เก็บไว้เทียบ, null = ไม่เสียอะไร */
+  const lostBy = (r, sent) => (!differsFrom(r) ? null : !sent.some(samePlan) ? 'draft' : saved.value.length ? 'saved' : null)
   // แผนในมือคือคำขอนี้อยู่แล้ว ทำต่อจากเดิม ไม่ทิ้งสิ่งที่แก้ค้างหรือแผนที่เก็บไว้
   const editRequest = (r) => (started.value && !differsFrom(r) ? (editingId.value = r.id) : begin({ ...r.input, plan: { ...r.input.plan, premiumOverride: null }, id: r.id }))
 
@@ -205,5 +207,5 @@ export const useDraft = defineStore('draft', () => {
   }
 
   return { started, member, debts, plan, saved, editingId, answered, past, input, result, gates, passed, board, move, moveNo, terms, errors, ready, savedResults,
-    samples, startSample, startBlank, startFrom, differsFrom, editRequest, clear, addDebt, setDebtType, removeDebt, suggest, fitAge, firstLook, hold, undo, resetHistory, keepPlan, usePlan, dropPlan, load }
+    samples, startSample, startBlank, startFrom, differsFrom, lostBy, editRequest, clear, addDebt, setDebtType, removeDebt, suggest, fitAge, firstLook, hold, undo, resetHistory, keepPlan, usePlan, dropPlan, load }
 })

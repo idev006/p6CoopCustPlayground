@@ -9,12 +9,14 @@ import { checklistOf, effectiveInput, verifyBlockers } from '../../application/l
 import { groupByDoc, isNeeded, missingItems } from '../../domain/verification.js'
 import { useRequests } from '../../stores/requests.js'
 import { useSession } from '../../stores/session.js'
-import { openingText, baht, pct, satang, signed, termText, thaiDate } from '../../ui/format.js'
+import { isStepped, openingText, baht, pct, satang, signed, termText, thaiDate } from '../../ui/format.js'
+import { useCase } from './useCase.js'
 import { useToast } from '../../ui/useToast.js'
 import ConfirmDialog from '../../ui/ConfirmDialog.vue'
 import DateInput from '../../ui/DateInput.vue'
 import FieldRow from '../../ui/FieldRow.vue'
 import GateList from '../../ui/GateList.vue'
+import TableScroll from '../../ui/TableScroll.vue'
 import StageList from '../../ui/StageList.vue'
 import StatusBadge from '../../ui/StatusBadge.vue'
 import ChangeList from './ChangeList.vue'
@@ -28,7 +30,7 @@ const router = useRouter()
 const requests = useRequests()
 const session = useSession()
 const { attempt } = useToast()
-const r = computed(() => requests.byId(props.id))
+const r = useCase(props)
 const actor = computed(() => ({ role: 'staff', name: session.staffName.trim() || 'เจ้าหน้าที่' }))
 const items = computed(() => checklistOf(r.value))
 const needed = computed(() => items.value.filter(isNeeded))
@@ -45,7 +47,7 @@ const transfers = computed(() => buildTransfers(now.value, input.value.member.na
 const blockers = computed(() => verifyBlockers(r.value))
 const reviewing = computed(() => r.value.status === 'reviewing')
 const stage = computed(() => (['verified', 'recorded'].includes(r.value.status) ? 1 : 0))
-const flagged = ref([...r.value.flagged])
+const flagged = computed(() => r.value.flagged)
 const note = ref('')
 const back = ref(null)
 const commit = ref(null)
@@ -54,7 +56,7 @@ const found = computed(() => r.value.staff.debts ?? [])
 const diff = [['ค่างวดเริ่มต้น', 'installment'], ['ซื้อหุ้นเพิ่ม', 'sharesToBuy'], ['เบี้ยประกัน', 'premium'], ['ปิดหนี้', 'payoff'], ['จ่ายสมาชิก', 'netCash'], ['เหลือในสลิป', 'slipLeft'], ['เหลือใช้จริง', 'pocketLeft']]
 const val = (x, k) => (k === 'payoff' ? x.ownPayoff + x.externalPayoff : x[k])
 const run = (name, ok, ...args) => attempt(() => requests.run(name, props.id, ...args), ok)
-const flag = (id) => { flagged.value = flagged.value.includes(id) ? flagged.value.filter((x) => x !== id) : [...flagged.value, id] }
+const flag = (id) => run('setFlag', '', id, !flagged.value.includes(id))
 const terms = (patch) => run('setTerms', 'เปลี่ยนเงื่อนไขแล้ว กรุณาตรวจดอกเบี้ยและเบี้ยประกันอีกครั้ง', patch)
 async function record() { if (await run('record', 'บันทึกแล้ว แบบฟอร์มพร้อมพิมพ์', actor.value)) router.push(`/staff/case/${props.id}/forms`) }
 </script>
@@ -107,21 +109,23 @@ async function record() { if (await run('record', 'บันทึกแล้�
 
         <section v-else class="panel">
           <div class="flex flex-wrap items-center justify-between gap-2"><h2>รายการลงบัญชี</h2><span class="badge badge-soft" :class="journal.balanced ? 'badge-success' : 'badge-error'">{{ journal.balanced ? 'เดบิตเท่ากับเครดิต' : 'ยอดไม่ดุล' }}</span></div>
-          <div class="overflow-x-auto mt-3 [&_table]:w-full [&_table]:min-w-[36rem] [&_:is(th,td)]:p-2 [&_:is(th,td)]:border-b [&_:is(th,td)]:border-base-300 [&_th]:text-left [&_th]:font-semibold [&_.r]:text-right [&_.r]:tabular-nums"><JournalTable :journal="journal" /></div>
+          <TableScroll label="รายการลงบัญชี" class="[&_table]:w-full [&_table]:min-w-max [&_:is(th,td)]:whitespace-nowrap [&_table]:text-sm [&_.r]:whitespace-nowrap [&_:is(th,td)]:p-2 [&_:is(th,td)]:border-b [&_:is(th,td)]:border-base-300 [&_th]:text-left [&_th]:font-semibold [&_.r]:text-right [&_.r]:tabular-nums"><JournalTable :journal="journal" /></TableScroll>
           <h2 class="mt-6">โอนผ่าน KTB</h2>
-          <dl class="mt-1 num"><div v-for="t in transfers.items" :key="t.to + t.note" class="flex justify-between gap-4 py-2 border-b border-base-300"><dt>{{ t.to }}<span class="block text-sm muted">{{ t.note }}</span></dt><dd>{{ satang(t.amount) }}</dd></div>
-            <div class="flex justify-between gap-4 py-2 font-semibold"><dt>รวม</dt><dd>{{ satang(transfers.total) }}</dd></div></dl>
+          <TableScroll label="รายการโอนผ่าน KTB"><table class="data-table long-names num">
+            <thead><tr><th>ผู้รับโอน</th><th class="col-text">รายการ</th><th>บาท</th></tr></thead>
+            <tbody><tr v-for="t in transfers.items" :key="t.to + t.note"><th>{{ t.to }}</th><td class="col-text">{{ t.note }}</td><td>{{ satang(t.amount) }}</td></tr><tr class="[&>*]:font-semibold"><th>รวม</th><td></td><td>{{ satang(transfers.total) }}</td></tr></tbody>
+          </table></TableScroll>
         </section>
       </div>
 
       <aside class="grid gap-4 lg:sticky lg:top-4 min-w-0">
         <section class="panel">
           <h2>ผลหลังตรวจ</h2>
-          <table class="table num mt-2 [&_:is(td,th)]:text-[0.95rem] [&_:is(td,th)]:py-1.5 [&_:is(td,th)]:px-1.5">
-            <thead class="text-base-content"><tr><th class="pl-0"></th><th class="text-right">ลูกค้า</th><th class="text-right !pr-0">ตรวจแล้ว</th></tr></thead>
-            <tbody><tr v-for="[label, k] in diff" :key="k"><th class="font-normal pl-0">{{ label }}</th><td class="text-right">{{ baht(val(asked, k)) }}</td><td class="text-right pr-0"><b class="font-semibold">{{ baht(val(now, k)) }}</b><span v-if="baht(val(asked, k)) !== baht(val(now, k))" class="block text-sm text-warning">{{ signed(val(now, k) - val(asked, k)) }}</span></td></tr></tbody>
-          </table>
-          <p class="mt-2">เงินเดือนเหลือ <b class="font-semibold num">{{ pct(now.slipLeftPct) }}</b> ผ่อนจบอายุ <b class="font-semibold num">{{ now.endAge }}</b></p>
+          <TableScroll label="ผลหลังตรวจเทียบกับที่ลูกค้าส่ง"><table class="data-table num">
+            <thead class="text-base-content"><tr><th></th><th class="text-right">ลูกค้า</th><th class="text-right">ตรวจแล้ว</th><th>ต่าง</th></tr></thead>
+            <tbody><tr v-for="[label, k] in diff" :key="k"><th>{{ label }}</th><td class="text-right">{{ baht(val(asked, k)) }}</td><td class="text-right"><b class="font-semibold">{{ baht(val(now, k)) }}</b></td><td class="text-warning">{{ baht(val(asked, k)) === baht(val(now, k)) ? '' : signed(val(now, k) - val(asked, k)) }}</td></tr></tbody>
+          </table></TableScroll>
+          <p class="mt-2">เงินเดือนเหลือ <b class="font-semibold num">{{ pct(now.slipLeftPct) }}</b> {{ isStepped(now) ? 'ในช่วงที่ผ่อนสูงสุด ' : '' }}ผ่อนจบอายุ <b class="font-semibold num">{{ now.endAge }}</b></p>
           <p v-if="openingText(now)" class="mt-1 num">ให้ลูกค้า{{ openingText(now) }}</p>
           <p v-if="now.premiumNote" class="text-sm text-warning mt-1">{{ now.premiumNote }} ต้องใช้ใบคำนวณของสหประกันชีวิต</p>
           <ul v-if="gates.some((g) => !g.ok && g.id !== 'goal')" class="mt-2 text-error"><li v-for="g in gates.filter((g) => !g.ok && g.id !== 'goal')" :key="g.id">ไม่ผ่าน: {{ g.label }}</li></ul>
@@ -142,7 +146,7 @@ async function record() { if (await run('record', 'บันทึกแล้�
       </aside>
       <section v-if="!stage" class="lg:col-span-2"><h2 class="mb-3">เกณฑ์ของแผนนี้</h2><GateList :gates="gates" /></section>
     </div>
-    <ConfirmDialog ref="back" title="ส่งกลับให้ลูกค้าแก้ไข" confirm="ส่งกลับ" tone="btn-error" :disabled="!note.trim()" @confirm="run('returnToCustomer', 'ส่งกลับให้ลูกค้าแล้ว', { note, flagged }, actor)">
+    <ConfirmDialog ref="back" title="ส่งกลับให้ลูกค้าแก้ไข" confirm="ส่งกลับ" tone="btn-error" :disabled="!note.trim()" @confirm="run('returnToCustomer', 'ส่งกลับให้ลูกค้าแล้ว', { note }, actor)">
       <p v-if="flagged.length" class="mb-3">จุดที่เลือกไว้: {{ items.filter((i) => flagged.includes(i.id)).map((i) => i.label).join(', ') }}</p>
       <label for="note" class="font-medium">บอกลูกค้าว่าต้องแก้อะไร</label>
       <textarea id="note" v-model="note" rows="3" class="textarea w-full text-base mt-1"></textarea>

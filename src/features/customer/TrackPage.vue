@@ -3,15 +3,16 @@ import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { calculateLoan } from '../../domain/loan.js'
 import { nameOfDebt } from '../../domain/memberFile.js'
-import { STATUS } from '../../domain/workflow.js'
+import { isRecalled, STATUS } from '../../domain/workflow.js'
 import { checklistOf, correctionsOf, effectiveInput } from '../../application/loanRequests.js'
 import { useDraft } from '../../stores/draft.js'
 import { useRequests } from '../../stores/requests.js'
-import { itemText, openingText, payText, termText, baht, thaiDateTime } from '../../ui/format.js'
+import { isStepped, itemText, openingText, payText, termText, baht, thaiDateTime } from '../../ui/format.js'
 import { useToast } from '../../ui/useToast.js'
 import ConfirmDialog from '../../ui/ConfirmDialog.vue'
 import Confetti from '../../ui/Confetti.vue'
 import StageTable from '../../ui/StageTable.vue'
+import TableScroll from '../../ui/TableScroll.vue'
 import PathLine from '../../ui/PathLine.vue'
 import StatusBadge from '../../ui/StatusBadge.vue'
 import DocumentList from './DocumentList.vue'
@@ -31,11 +32,12 @@ const final = computed(() => r.value.record?.result)
 const found = computed(() => (r.value.record ? r.value.record.input.debts.filter((d) => d.byStaff) : r.value.status === 'returned' ? effectiveInput(r.value).debts.filter((d) => d.byStaff) : []))
 const items = computed(() => checklistOf(r.value))
 const flagged = computed(() => items.value.filter((i) => r.value.flagged.includes(i.id)))
-const recalled = computed(() => r.value.status === 'returned' && r.value.history.at(-1).action === 'recall')
+const recalled = computed(() => isRecalled(r.value))
 const corrected = computed(() => (r.value.record || r.value.status === 'returned' ? correctionsOf(r.value) : []))
 const say = (c, value) => itemText({ kind: c.kind, value }) || 'ว่าง'
+const atPeak = computed(() => ([mine.value, final.value].some((x) => x && isStepped(x)) ? ' (ช่วงที่ผ่อนสูงสุด)' : ''))
 const compare = computed(() => [
-  ['ค่างวดต่อเดือน', 'pay'], ['วงเงินกู้', 'amount'], ['ต้องมีหุ้นรวม', 'requiredShares'], ['ซื้อหุ้นเพิ่ม', 'sharesToBuy'], ['เบี้ยประกันชีวิต', 'premium'], ['ปิดหนี้', 'payoff'], ['คุณได้รับเงิน', 'netCash'], ['เงินเดือนเหลือในสลิป', 'slipLeft'], ['เหลือใช้จริงต่อเดือน', 'pocketLeft'], ['ดอกเบี้ยรวม', 'totalInterest'],
+  ['ค่างวดต่อเดือน', 'pay'], ['วงเงินกู้', 'amount'], ['ต้องมีหุ้นรวม', 'requiredShares'], ['ซื้อหุ้นเพิ่ม', 'sharesToBuy'], ['เบี้ยประกันชีวิต', 'premium'], ['ปิดหนี้', 'payoff'], ['คุณได้รับเงิน', 'netCash'], [`เงินเดือนเหลือในสลิป${atPeak.value}`, 'slipLeft'], [`เหลือใช้จริงต่อเดือน${atPeak.value}`, 'pocketLeft'], ['ดอกเบี้ยรวม', 'totalInterest'],
 ])
 const cell = (x, k) => (k === 'pay' ? payText(x) : baht(k === 'payoff' ? x.ownPayoff + x.externalPayoff : x[k]))
 const replace = ref(null)
@@ -44,7 +46,8 @@ async function edit() {
   draft.editRequest(r.value)
   router.push('/me')
 }
-const fix = () => (draft.differsFrom(r.value) ? replace.value.open() : edit())
+const risk = computed(() => (r.value ? draft.lostBy(r.value, requests.rows) : null))
+const fix = () => (risk.value ? replace.value.open() : edit())
 </script>
 <template>
   <CustomerFrame :current="3" now="ดูว่าคำขอไปถึงไหนแล้ว" goal="ได้เลขที่สัญญาและนัดเซ็นเอกสาร">
@@ -78,10 +81,10 @@ const fix = () => (draft.differsFrom(r.value) ? replace.value.open() : edit())
           <h2>{{ final ? 'ตัวเลขที่เจ้าหน้าที่ยืนยัน' : 'แผนที่ส่งไป' }}</h2>
           <p class="muted">กู้ {{ baht(r.input.plan.amount) }} บาท ผ่อน {{ termText(r.input.plan.years) }}</p>
           <StageTable :result="final ?? mine" class="mt-1" />
-          <table class="table text-base num mt-2">
-            <thead v-if="final" class="text-base-content"><tr><th></th><th class="text-right">ที่ส่งไป</th><th class="text-right">ยืนยันแล้ว</th></tr></thead>
-            <tbody><tr v-for="[label, key] in compare" :key="key"><th class="font-normal pl-0">{{ label }}</th><td class="text-right">{{ cell(mine, key) }}</td><td v-if="final" class="text-right font-semibold" :class="{ 'text-warning': cell(final, key) !== cell(mine, key) }">{{ cell(final, key) }}</td></tr></tbody>
-          </table>
+          <TableScroll label="ตัวเลขของแผน"><table class="data-table num">
+            <thead v-if="final"><tr><th></th><th class="text-right">ที่ส่งไป</th><th class="text-right">ยืนยันแล้ว</th></tr></thead>
+            <tbody><tr v-for="[label, key] in compare" :key="key"><th>{{ label }}</th><td class="text-right">{{ cell(mine, key) }}</td><td v-if="final" class="text-right font-semibold" :class="{ 'text-warning': cell(final, key) !== cell(mine, key) }">{{ cell(final, key) }}</td></tr></tbody>
+          </table></TableScroll>
           <div v-if="final && corrected.length" class="mt-3"><p class="font-medium">ตัวเลขที่เจ้าหน้าที่แก้ตามเอกสาร</p><ul class="num"><li v-for="c in corrected" :key="c.id">{{ c.label }} จาก {{ say(c, c.from) }} เป็น {{ say(c, c.to) }}</li></ul></div>
           <p v-for="d in final ? found : []" :key="d.id" class="mt-2 num">เจ้าหน้าที่พบหนี้เพิ่ม: {{ nameOfDebt(d) }} คงเหลือ {{ baht(d.balance) }} ส่งเดือนละ {{ baht(d.monthly) }} บาท</p>
           <p v-if="openingText(final ?? mine)" class="mt-2 num">{{ openingText(final ?? mine) }}</p>
@@ -102,6 +105,6 @@ const fix = () => (draft.differsFrom(r.value) ? replace.value.open() : edit())
         </section>
       </template>
     </div>
-    <ConfirmDialog v-if="r" ref="replace" title="แทนที่แผนที่เล่นอยู่?" confirm="แก้คำขอนี้" @confirm="edit">คุณมีแผนอื่นที่ยังไม่ได้ส่ง ถ้าแก้คำขอ {{ r.id }} ตอนนี้ แผนนั้นและแผนที่เก็บไว้จะถูกแทนที่ และกู้คืนไม่ได้</ConfirmDialog>
+    <ConfirmDialog v-if="r" ref="replace" title="แทนที่แผนที่เล่นอยู่?" confirm="แก้คำขอนี้" @confirm="edit">{{ risk === 'saved' ? `คุณมีแผนที่เก็บไว้เทียบ ${draft.saved.length} แผน ถ้าแก้คำขอ ${r.id} ตอนนี้ แผนที่เก็บไว้จะหาย และกู้คืนไม่ได้` : `คุณมีแผนอื่นที่ยังไม่ได้ส่ง ถ้าแก้คำขอ ${r.id} ตอนนี้ แผนนั้นและแผนที่เก็บไว้จะถูกแทนที่ และกู้คืนไม่ได้` }}</ConfirmDialog>
   </CustomerFrame>
 </template>

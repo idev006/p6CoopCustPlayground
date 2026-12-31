@@ -14,6 +14,7 @@ import Icon from '../../ui/Icon.vue'
 import MoneyInput from '../../ui/MoneyInput.vue'
 import ScheduleTable from '../../ui/ScheduleTable.vue'
 import StepBar from '../../ui/StepBar.vue'
+import TableScroll from '../../ui/TableScroll.vue'
 import TweenNumber from '../../ui/TweenNumber.vue'
 import LoanReceipt from './LoanReceipt.vue'
 const router = useRouter()
@@ -23,6 +24,8 @@ const { policy } = usePolicy()
 const f = quick.form
 const q = computed(() => quick.quote)
 const r = computed(() => q.value.result)
+// ระหว่างลบหรือพิมพ์ยอดกู้ยังไม่ครบ ไม่แสดงคำตอบที่ไม่มีความหมาย
+const typing = computed(() => !(f.amount >= policy.minLoan))
 const replace = ref(null)
 const WAYS = { months: 'รู้จำนวนงวด', budget: 'รู้ว่าผ่อนไหวเดือนละเท่าไร' }
 const pick = (months) => { f.by = 'months'; f.months = months }
@@ -63,7 +66,8 @@ const next = () => (draft.started ? replace.value.open() : go())
         </div>
       </section>
 
-      <section class="grid gap-4 min-w-0" aria-label="คำตอบ">
+      <section v-if="typing" class="rounded-box bg-[#2b2860] text-white p-6 text-lg" aria-label="คำตอบ">ใส่ยอดกู้ตั้งแต่ {{ baht(policy.minLoan) }} บาทขึ้นไป แล้วคำตอบจะขึ้นตรงนี้</section>
+      <section v-else class="grid gap-4 min-w-0" aria-label="คำตอบ">
         <div class="rounded-box bg-[#2b2860] text-white p-4 sm:p-6">
           <p class="opacity-90 num">กู้ {{ baht(r.amount) }} บาท ดอกเบี้ย {{ +(r.interestRate * 100).toFixed(2) }}% ต่อปี</p>
           <p class="mt-1 text-2xl sm:text-3xl font-semibold leading-snug num">ผ่อน {{ r.months }} งวด <span class="whitespace-nowrap">งวดละ <TweenNumber :value="r.installment" /> บาท</span></p>
@@ -77,17 +81,19 @@ const next = () => (draft.started ? replace.value.open() : go())
         <div class="panel">
           <h2>ถ้าผ่อนสั้นหรือยาวกว่านี้</h2>
           <p class="muted mb-2">แตะเพื่อเลือก{{ q.known ? '' : ' เงินที่ได้รับยังไม่หักเบี้ยประกัน' }}</p>
-          <div class="grid grid-cols-[3.4rem_1fr_1fr_1.1fr] gap-x-2 text-sm muted px-2 pb-1 text-right"><span class="text-left">งวด</span><span>งวดละ</span><span>ดอกเบี้ยรวม</span><span>ได้รับเงิน</span></div>
-          <button v-for="o in q.options" :key="o.months" type="button" :aria-pressed="o.months === r.months" class="grid grid-cols-[3.4rem_1fr_1fr_1.1fr] gap-x-2 items-center w-full min-h-11 px-2 rounded-lg text-right num cursor-pointer hover:bg-base-200" :class="{ 'bg-base-200 font-semibold': o.months === r.months }" @click="pick(o.months)">
+          <TableScroll label="เทียบจำนวนงวด"><div class="pick-table">
+          <div class="pick-row grid-cols-[3.5rem_repeat(3,minmax(6.5rem,1fr))] text-sm muted pb-1 text-right"><span class="text-left">งวด</span><span>งวดละ</span><span>ดอกเบี้ยรวม</span><span>ได้รับเงิน</span></div>
+          <button v-for="o in q.options" :key="o.months" type="button" :aria-pressed="o.months === r.months" class="pick-row grid-cols-[3.5rem_repeat(3,minmax(6.5rem,1fr))] min-h-11 rounded-lg text-right num cursor-pointer hover:bg-base-200" :class="{ 'bg-base-200 font-semibold': o.months === r.months }" @click="pick(o.months)">
             <span class="text-left">{{ o.months }}</span><span>{{ baht(o.installment) }}</span><span>{{ baht(o.totalInterest) }}</span><span :class="{ 'text-error': o.netCash < 0 }">{{ o.netCash < 0 ? `ขาด ${baht(-o.netCash)}` : baht(o.netCash) }}</span>
           </button>
+          </div></TableScroll>
         </div>
         <div class="panel"><h2 class="mb-1">รายละเอียดการส่ง</h2><ScheduleTable :result="r" :rate="r.interestRate" :payout-date="quick.payoutDate" /></div>
         <p class="muted">ยังไม่ได้ดูว่าเงินเดือนพอผ่อนไหม กด “วางแผนต่อ” แล้วตอบเรื่องเงินเดือนกับหนี้ ช่องที่กรอกไว้แล้วไม่ต้องกรอกซ้ำ</p>
       </section>
     </div>
     <StepBar :back="{ to: '/', label: 'หน้าแรก' }">
-      <dl class="flex justify-center gap-3 sm:gap-10 leading-tight">
+      <dl v-if="!typing" class="flex justify-center gap-3 sm:gap-10 leading-tight">
         <div class="hidden min-[480px]:block"><dt class="text-sm muted">ผ่อน</dt><dd class="font-semibold num whitespace-nowrap">{{ r.months }} งวด</dd></div>
         <div><dt class="text-sm muted whitespace-nowrap">งวดละ</dt><dd class="font-semibold"><TweenNumber :value="r.installment" /></dd></div>
         <div><dt class="text-sm muted whitespace-nowrap">{{ r.netCash < 0 ? 'เงินขาด' : 'ได้รับเงิน' }}</dt><dd class="font-semibold" :class="{ 'text-error': r.netCash < 0 }"><TweenNumber :value="Math.abs(r.netCash)" /></dd></div>

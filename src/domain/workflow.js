@@ -22,6 +22,9 @@ export const can = (action, status, role) => {
   return !!t && t.from.includes(status) && t.by === role
 }
 
+/** ลูกค้าดึงกลับมาแก้เอง ไม่ใช่เจ้าหน้าที่ส่งกลับ */
+export const isRecalled = (r) => r?.status === 'returned' && r.history.at(-1).action === 'recall'
+
 export function transition(request, action, actor, at, note = '') {
   if (!can(action, request.status, actor.role)) {
     throw new Error(`ทำรายการ "${action}" ไม่ได้ในสถานะ "${STATUS[request.status]?.label}"`)

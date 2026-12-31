@@ -6,7 +6,7 @@ import { buildChecklist, isPhone, missingItems } from '../../domain/verification
 import { inputProblems } from '../../application/inputProblems.js'
 import { useDraft } from '../../stores/draft.js'
 import { useRequests } from '../../stores/requests.js'
-import { baht, earlyText, lastPayText, termText, thaiDate } from '../../ui/format.js'
+import { baht, earlyText, lastPayText, leftText, termText, thaiDate } from '../../ui/format.js'
 import { useToast } from '../../ui/useToast.js'
 import DateInput from '../../ui/DateInput.vue'
 import FieldRow from '../../ui/FieldRow.vue'
@@ -23,6 +23,7 @@ const requests = useRequests()
 const router = useRouter()
 const { attempt } = useToast()
 const agreed = ref(false)
+const why = ref(null)
 const r = computed(() => draft.result)
 const waiting = computed(() => (draft.editingId ? null : requests.rows.find((x) => ['submitted', 'reviewing', 'verified'].includes(x.status) && x.input.member.name === draft.member.name)))
 const items = computed(() => buildChecklist(draft.input))
@@ -44,13 +45,14 @@ async function send() {
       <p v-if="waiting" role="status" class="rounded-box bg-warning text-warning-content p-4">คุณส่งคำขอ {{ waiting.id }} ไปแล้ว และเจ้าหน้าที่ยังทำไม่เสร็จ ถ้าส่งอีกจะเป็นคำขอใหม่อีกใบ <router-link :to="`/track/${waiting.id}`" class="underline underline-offset-4 font-medium whitespace-nowrap">ดูคำขอเดิม</router-link></p>
       <div v-if="draft.plan.tryRate != null" role="alert" class="rounded-box bg-warning text-warning-content p-4 flex flex-wrap items-center justify-between gap-3 num"><p>แผนนี้คิดดอกเบี้ย {{ +(r.interestRate * 100).toFixed(2) }}% ที่คุณลองเอง ส่งได้เฉพาะอัตราของสหกรณ์</p><button type="button" class="btn" @click="draft.plan.tryRate = null">ใช้ {{ +(draft.input.policy.interestRate * 100).toFixed(2) }}% ของสหกรณ์</button></div>
       <p class="rounded-box border-2 border-warning p-4"><b class="font-semibold">รุ่นทดลอง</b> คำขอเก็บอยู่ในเบราว์เซอร์นี้เท่านั้น ยังไม่ส่งถึงสหกรณ์จริง</p>
+      <div v-if="blocked" ref="why" role="alert" class="rounded-box bg-error text-error-content p-4 scroll-mt-4"><b class="font-semibold">ยังส่งไม่ได้</b> {{ blocked }} <router-link to="/play" class="underline underline-offset-4 font-medium whitespace-nowrap">กลับไปแก้แผน</router-link></div>
       <section class="panel">
         <h1 class="!text-2xl sm:!text-3xl">กู้ {{ baht(r.amount) }} บาท ผ่อน {{ termText(r.years) }} {{ r.stages.length > 1 ? 'เริ่มเดือนละ' : 'เดือนละ' }} {{ baht(r.installment) }} บาท</h1>
         <StageTable :result="r" class="mt-2" />
         <p class="muted mt-1">{{ draft.member.name }}<template v-if="draft.member.unit"> · {{ draft.member.unit }}</template> · คาดว่ารับเงิน {{ thaiDate(draft.plan.payoutDate) }}</p>
         <p class="mt-2 num">ดอกเบี้ยรวม {{ baht(r.totalInterest) }} บาท</p>
         <p v-for="t in [earlyText(r), lastPayText(r)].filter(Boolean)" :key="t" class="mt-1 num muted">{{ t }}</p>
-        <p class="mt-1 num font-medium" :class="r.pocketLeft > 0 ? '' : 'text-error'">{{ r.pocketLeft > 0 ? `จ่ายครบแล้วเหลือใช้เดือนละ ${baht(r.pocketLeft)} บาท` : `เงินเดือนไม่พอ ขาดเดือนละ ${baht(-r.pocketLeft)} บาท` }}</p>
+        <p class="mt-1 num font-medium" :class="r.pocketLeft > 0 ? '' : 'text-error'">{{ leftText(r) }}</p>
         <LoanReceipt class="mt-5" :result="r" />
         <details class="mt-4"><summary class="cursor-pointer min-h-11 flex items-center font-medium text-primary underline underline-offset-4">ดูวิธีคิดทีละบรรทัด</summary><MoneyTrail class="mt-2" :result="r" /></details>
       </section>
@@ -80,7 +82,8 @@ async function send() {
       </section>
     </div>
     <StepBar :back="{ to: '/play', label: 'ลองเล่น' }">
-      <p v-if="blocked || !phoneOk || !agreed" class="muted text-right leading-tight">{{ blocked || (!phoneOk && (draft.member.phone ? 'เบอร์โทรยังไม่ถูกต้อง ต้องมี 9–10 หลัก' : 'กรอกเบอร์โทรก่อนส่ง')) || 'ติ๊กยืนยันข้อมูลก่อนส่ง' }}</p>
+      <button v-if="blocked" type="button" class="block ml-auto min-h-11 text-right leading-tight text-error underline underline-offset-4 cursor-pointer" @click="why.scrollIntoView({ block: 'center' })">ดูว่าทำไมส่งไม่ได้</button>
+      <p v-else-if="!phoneOk || !agreed" class="muted text-right leading-tight">{{ (!phoneOk && (draft.member.phone ? 'เบอร์โทรยังไม่ถูกต้อง ต้องมี 9–10 หลัก' : 'กรอกเบอร์โทรก่อนส่ง')) || 'ติ๊กยืนยันข้อมูลก่อนส่ง' }}</p>
       <p v-else-if="waiting" class="text-warning text-right leading-tight">มีคำขอ {{ waiting.id }} รออยู่แล้ว</p>
       <template #next><button type="button" class="btn btn-primary" :disabled="!agreed || !phoneOk || !!blocked || !draft.plan.payoutDate || requests.busy" @click="send">{{ draft.editingId ? 'ส่งข้อมูลที่แก้แล้ว' : waiting ? 'ส่งเป็นคำขอใหม่' : 'ส่งให้เจ้าหน้าที่ตรวจ' }}<Icon name="send" /></button></template>
     </StepBar>

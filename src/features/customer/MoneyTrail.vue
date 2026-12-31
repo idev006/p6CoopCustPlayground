@@ -3,7 +3,7 @@
 import { computed } from 'vue'
 import { DEBT_TYPES } from '../../domain/loan.js'
 import { installmentDate } from '../../domain/schedule.js'
-import { baht, peakOf, satang, stagesOf, thaiDate } from '../../ui/format.js'
+import { baht, isStepped, peakOf, satang, stagesOf, thaiDate } from '../../ui/format.js'
 const props = defineProps({ result: Object })
 const ratePct = computed(() => (r.value.interestRate == null ? null : +(r.value.interestRate * 100).toFixed(2)))
 const r = computed(() => props.result)
@@ -24,7 +24,7 @@ const slip = computed(() => [
 <template>
   <div>
   <dl class="grid sm:grid-cols-2 gap-x-10 gap-y-3 rounded-lg bg-base-200 p-4 mb-5 num">
-    <div v-if="r.debtBefore"><dt>จ่ายหนี้ทุกก้อนต่อเดือน</dt><dd class="text-lg">จากเดิม {{ baht(r.debtBefore) }} เป็น <b class="font-semibold">{{ baht(r.debtAfter) }}</b> บาท <span class="block text-base">{{ r.debtChange < 0 ? `น้อยลง ${baht(-r.debtChange)}` : r.debtChange > 0 ? `เพิ่มขึ้น ${baht(r.debtChange)}` : 'เท่าเดิม' }}{{ r.debtChange ? ' บาท' : '' }}</span></dd></div>
+    <div v-if="r.debtBefore"><dt>จ่ายหนี้ทุกก้อนต่อเดือน{{ isStepped(r) ? ' (ช่วงที่ผ่อนสูงสุด)' : '' }}</dt><dd class="text-lg">จากเดิม {{ baht(r.debtBefore) }} เป็น <b class="font-semibold">{{ baht(r.debtAfter) }}</b> บาท <span class="block text-base">{{ r.debtChange < 0 ? `น้อยลง ${baht(-r.debtChange)}` : r.debtChange > 0 ? `เพิ่มขึ้น ${baht(r.debtChange)}` : 'เท่าเดิม' }}{{ r.debtChange ? ' บาท' : '' }}</span></dd></div>
     <div><dt>{{ ratePct == null ? 'ดอกเบี้ยเงินกู้นี้' : `ดอกเบี้ยเงินกู้นี้ ${ratePct}% ต่อปี` }}</dt><dd class="text-lg">รวม <b class="font-semibold">{{ baht(r.totalInterest) }}</b> บาท <span class="block text-base">หมดหนี้งวดที่ {{ r.actualMonths }}<template v-if="r.payoutDate"> ({{ thaiDate(installmentDate(r.payoutDate, r.actualMonths)) }})</template> จ่ายงวดสุดท้าย {{ baht(r.lastPayment) }}</span><span v-if="r.openingInterest" class="block text-base">รวมดอกเบี้ยช่วงแรก {{ r.openingDays }} วัน {{ satang(r.openingInterest) }} บาท เก็บแยก {{ thaiDate(installmentDate(r.payoutDate, 0)) }}</span></dd></div>
   </dl>
   <div class="grid md:grid-cols-2 gap-x-10 gap-y-6">

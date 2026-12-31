@@ -16,10 +16,16 @@ export const thaiDateTime = (iso) => (iso ? asDate(iso).toLocaleString('th-TH', 
 /** ผลที่บันทึกก่อนมีการแบ่งช่วง ไม่มี stages */
 export const stagesOf = (r) => (r.stages ? endedStages(r.stages, r.stageIssue ? null : r.actualMonths) : [{ from: 1, to: r.months, months: r.months, amount: r.installment }])
 /** ว่าง = ผ่อนครบตามงวดที่เลือก */
-export const earlyText = (r) => (!r.stageIssue && r.actualMonths < r.months ? `ค่างวดปัดขึ้นหลักร้อย หนี้จึงหมดก่อนที่งวด ${r.actualMonths}` : '')
+export const earlyText = (r) => (!r.stageIssue && r.actualMonths > 0 && r.actualMonths < r.months ? `ค่างวดปัดขึ้นหลักร้อย หนี้จึงหมดก่อนที่งวด ${r.actualMonths}` : '')
 /** งวดสุดท้ายรวบยอดที่เหลือ บอกเมื่อมากกว่าค่างวดปกติชัดเจน */
 export const lastPayText = (r) => (!r.stageIssue && r.lastPayment > stagesOf(r).at(-1).amount * 1.2 ? `งวดสุดท้ายจ่าย ${satang(r.lastPayment)} บาท มากกว่างวดปกติ เพราะดอกเบี้ยคิดเป็นรายวัน ยอดที่เหลือจึงมารวมที่งวดนี้` : '')
 export const peakOf = (r) => r.peakInstallment ?? r.installment
+/** ค่างวดไม่เท่ากันทุกช่วง ยอดเหลือใช้จึงเป็นของช่วงที่ผ่อนสูงสุด ต้องบอกกำกับ */
+export const isStepped = (r) => new Set(stagesOf(r).map((s) => s.amount)).size > 1
+export const leftText = (r) => {
+  const at = isStepped(r) ? 'ช่วงที่ผ่อนสูงสุด ' : ''
+  return r.pocketLeft > 0 ? `${at}จ่ายครบแล้วเหลือใช้เดือนละ ${baht(r.pocketLeft)} บาท` : `${at}เงินเดือนไม่พอ ขาดเดือนละ ${baht(-r.pocketLeft)} บาท`
+}
 export const payText = (r) => {
   const a = stagesOf(r).map((s) => s.amount)
   return a.length > 3 ? `${baht(Math.min(...a))}–${baht(Math.max(...a))}` : a.map(baht).join(' → ')

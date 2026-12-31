@@ -6,6 +6,7 @@ import { usePolicy } from '../../stores/policy.js'
 import { baht, satang } from '../../ui/format.js'
 import FieldRow from '../../ui/FieldRow.vue'
 import LineChart from '../../ui/LineChart.vue'
+import TableScroll from '../../ui/TableScroll.vue'
 import MoneyInput from '../../ui/MoneyInput.vue'
 const store = usePolicy()
 const f = reactive({ gender: 'male', age: 35, years: 10, capital: 1000000 })
@@ -44,10 +45,12 @@ const off = computed(() => +(store.policy.insuranceDiscount * 100).toFixed(2))
       </section>
       <section class="panel">
         <h2>เลือกจำนวนปี</h2>
-        <div class="grid grid-cols-[4rem_1fr_1fr] px-2 mt-2 text-sm muted"><span>คุ้มครอง</span><span class="text-right">ต่อทุน 1,000</span><span class="text-right">เบี้ยสุทธิ</span></div>
-        <button v-for="y in terms" :key="y" type="button" :aria-pressed="y === f.years" class="grid grid-cols-[4rem_1fr_1fr] items-center w-full min-h-11 px-2 rounded-lg num text-left cursor-pointer hover:bg-base-200" :class="{ 'bg-base-200 font-semibold': y === f.years }" @click="f.years = y">
+        <TableScroll label="เบี้ยตามจำนวนปี"><div class="pick-table">
+        <div class="pick-row grid-cols-[4rem_repeat(2,minmax(7rem,1fr))] text-sm muted"><span>คุ้มครอง</span><span class="text-right">ต่อทุน 1,000</span><span class="text-right">เบี้ยสุทธิ</span></div>
+        <button v-for="y in terms" :key="y" type="button" :aria-pressed="y === f.years" class="pick-row grid-cols-[4rem_repeat(2,minmax(7rem,1fr))] min-h-11 rounded-lg num text-left cursor-pointer hover:bg-base-200" :class="{ 'bg-base-200 font-semibold': y === f.years }" @click="f.years = y">
           <span>{{ y }} ปี</span><span class="text-right">{{ satang(quote(y).rate) }}</span><span class="text-right">{{ baht(quote(y).premium) }}</span>
         </button>
+        </div></TableScroll>
       </section>
     </div>
     <section v-if="q && byAge[0].points.length > 1" class="panel"><h2>เบี้ยเปลี่ยนตามอายุอย่างไร</h2><p class="muted mb-4">ทุน {{ baht(f.capital) }} บาท คุ้มครอง {{ f.years }} ปี แตะกราฟเพื่อเลือกอายุ</p>

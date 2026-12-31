@@ -1,14 +1,13 @@
 <script setup>
-import { computed, nextTick, ref } from 'vue'
-import { useRequests } from '../../stores/requests.js'
+import { nextTick, ref } from 'vue'
 import { thaiDateTime } from '../../ui/format.js'
+import { useCase } from '../staff/useCase.js'
 import StaffFrame from '../staff/StaffFrame.vue'
 import CalculationSheet from './CalculationSheet.vue'
 import LedgerSheet from './LedgerSheet.vue'
 import ScheduleSheet from './ScheduleSheet.vue'
 const props = defineProps({ id: String })
-const requests = useRequests()
-const r = computed(() => requests.byId(props.id))
+const r = useCase(props, (x) => !!x?.record)
 const withSchedule = ref(false)
 const pages = ref(null)
 const count = ref(2)

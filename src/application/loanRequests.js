@@ -7,7 +7,7 @@ import { applyChecks, buildChecklist, isDerived, isPhone, pendingItems } from '.
 import { transition } from '../domain/workflow.js'
 import { yearBE } from '../domain/dates.js'
 import { clone } from '../domain/clone.js'
-import { changesBetween } from '../domain/changes.js'
+import { changesBetween, ruleChanges } from '../domain/changes.js'
 import { nameOfDebt } from '../domain/memberFile.js'
 import { inputProblems, lastPaidProblem, payoutProblem } from './inputProblems.js'
 
@@ -107,6 +107,8 @@ export function createLoanRequestService({ requests, coreSystem, clock }) {
       // วันจ่ายและอัตราหุ้นที่เจ้าหน้าที่แก้ไว้ยังอยู่ ถ้าไม่ได้แก้ให้ตามแผนและระเบียบชุดที่ส่งใหม่
       if (input.plan.payoutDate !== old.input.plan.payoutDate || old.staff.payoutDate < clock.today()) next.staff.payoutDate = input.plan.payoutDate
       if (old.staff.shareRate === old.input.policy.shareRate) next.staff.shareRate = input.policy.shareRate
+      // อัตราหุ้นที่เจ้าหน้าที่กำหนดเองไม่ขยับตามระเบียบ จึงไม่นับว่าเปลี่ยน
+      const rules = ruleChanges(old.input, next.staff.shareRate === input.policy.shareRate ? input.policy : { ...input.policy, shareRate: old.input.policy.shareRate })
       const gone = old.input.debts.filter((d) => !input.debts.some((x) => x.id === d.id)), added = input.debts.filter((d) => !old.input.debts.some((x) => x.id === d.id))
       const line = (d) => `${nameOfDebt(d)} ${Number(d.balance).toLocaleString('en-US')} บาท`
       const debtNotes = [...gone.map((d) => `ลูกค้าลบหนี้ออก: ${line(d)}`), ...added.map((d) => `ลูกค้าเพิ่มหนี้: ${line(d)}${old.staff.debts?.length ? ' ดูว่าไม่ซ้ำกับหนี้ที่เจ้าหน้าที่เพิ่มไว้' : ''}`)]
@@ -119,7 +121,7 @@ export function createLoanRequestService({ requests, coreSystem, clock }) {
         if (isDerived(i.id) && old.checks[i.id] && before[i.id] === i.value && !old.flagged.includes(i.id)) checks[i.id] = old.checks[i.id]
       }
       if (debtNotes.length) delete checks['confirm.bureau']
-      return move(id, 'resubmit', actor, '', { debtNotes, changes: changesBetween(old.input, next.input), input: next.input, staff: next.staff, checks, flagged: [], returnNote: '', version: old.version + 1 })
+      return move(id, 'resubmit', actor, '', { debtNotes, rules, changes: changesBetween(old.input, next.input), input: next.input, staff: next.staff, checks, flagged: [], returnNote: '', version: old.version + 1 })
     },
 
     /** ลูกค้าดึงคำขอกลับมาแก้เองได้ จนกว่าเจ้าหน้าที่จะเปิดตรวจ จึงไม่ต้องส่งคำขอซ้ำ */
@@ -132,6 +134,12 @@ export function createLoanRequestService({ requests, coreSystem, clock }) {
     setCheck: (id, itemId, check) => patchReview(id, (r) => {
       if (!checklistOf(r).some((i) => i.id === itemId)) throw new Error('ไม่มีรายการนี้ในรายการตรวจ')
       return { checks: dropStale(r, { ...r, checks: { ...r.checks, [itemId]: check } }) }
+    }),
+
+    /** จุดที่จะให้ลูกค้าแก้ เก็บทันที รีเฟรชหรือสลับหน้าแล้วไม่หาย */
+    setFlag: (id, itemId, on) => patchReview(id, (r) => {
+      if (on && !checklistOf(r).some((i) => i.id === itemId)) throw new Error('ไม่มีรายการนี้ในรายการตรวจ')
+      return { flagged: [...r.flagged.filter((x) => x !== itemId), ...(on ? [itemId] : [])] }
     }),
 
     /** หนี้ที่พบในบูโรหรือสลิปแต่ลูกค้าไม่ได้แจ้ง เจ้าหน้าที่อ่านจากเอกสารอยู่แล้วจึงนับว่าตรวจแล้ว เว้นดอกเบี้ยที่ระบบคิด */
@@ -153,6 +161,7 @@ export function createLoanRequestService({ requests, coreSystem, clock }) {
     removeDebt: (id, debtId) => patchReview(id, (r) => ({
       staff: { ...r.staff, debts: (r.staff.debts ?? []).filter((d) => d.id !== debtId) },
       checks: Object.fromEntries(Object.entries(r.checks).filter(([k]) => !k.startsWith(`debt.${debtId}.`) && k !== 'confirm.bureau')),
+      flagged: r.flagged.filter((k) => !k.startsWith(`debt.${debtId}.`)),
     })),
 
     /** เปลี่ยนวันจ่ายหรืออัตราหุ้น ทำให้ดอกเบี้ยและเบี้ยที่ติ๊กไว้ใช้ไม่ได้ ต้องตรวจใหม่ */
@@ -162,15 +171,15 @@ export function createLoanRequestService({ requests, coreSystem, clock }) {
       return { staff: { ...r.staff, ...terms }, checks: Object.fromEntries(Object.entries(r.checks).filter(([k]) => !isDerived(k))) }
     }),
 
-    returnToCustomer(id, { note, flagged }, actor) {
+    async returnToCustomer(id, { note, flagged }, actor) {
       if (!note.trim()) throw new Error('กรุณาบอกลูกค้าว่าต้องแก้อะไร')
-      return move(id, 'returnToCustomer', actor, note, { returnNote: note, flagged })
+      return move(id, 'returnToCustomer', actor, note, { returnNote: note, flagged: flagged ?? (await load(id)).flagged })
     },
 
     async verify(id, actor) {
       const blockers = verifyBlockers(await load(id))
       if (blockers.length) throw new Error(blockers[0])
-      return move(id, 'verify', actor)
+      return move(id, 'verify', actor, '', { flagged: [] })
     },
 
     /** บันทึก = แช่แข็ง input, ผลคำนวณ และรายการบัญชี แบบฟอร์มอ่านจากก้อนนี้เท่านั้น */

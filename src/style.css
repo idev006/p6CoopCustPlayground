@@ -111,6 +111,24 @@
 @keyframes confetti { to { transform: translate(var(--drift), 34rem) rotate(var(--turn)); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .confetti { display: none; } }
 
+/* ตารางข้อมูล ใช้คู่กับ ui/TableScroll.vue: หนึ่งแถวหนึ่งบรรทัดเสมอ คอลัมน์แรกค้างไว้ตอนเลื่อน */
+@layer components {
+  .table-scroll { overflow: auto; width: 0; min-width: 100%; overscroll-behavior-x: contain; } /* width 0 = ตารางกว้างไม่ดันหน้าให้ล้น */
+  .table-more { position: absolute; inset: 0 0 0 auto; width: .9rem; pointer-events: none; background: linear-gradient(to right, transparent, color-mix(in oklab, var(--color-base-content) 14%, transparent)); }
+  .data-table { width: 100%; min-width: max-content; border-collapse: separate; border-spacing: 0; font-size: .875rem; line-height: 1.5; font-variant-numeric: tabular-nums; }
+  .data-table :is(th, td) { padding: .45rem .7rem; white-space: nowrap; text-align: right; min-width: 6rem; border-bottom: 1px solid var(--color-base-300); }
+  .data-table :is(th, td):first-child { position: sticky; left: 0; z-index: 1; padding-left: 0; min-width: 0; text-align: left; background: var(--color-base-100); }
+  .data-table tbody th { font-weight: 400; }
+  .data-table thead :is(th, td) { font-weight: 600; }
+  .data-table .col-text { text-align: left; }
+  /* ชื่อยาวที่ผู้ใช้พิมพ์เอง ถ้าค้างไว้จะบังตัวเลขบนมือถือ */
+  @media (width < 40rem) { .data-table.long-names :is(th, td):first-child { position: static; } }
+  /* แถวที่กดเลือกได้ หน้าตาเป็นตารางเดียวกัน */
+  .pick-table { min-width: max-content; }
+  .pick-row { font-size: .875rem; display: grid; align-items: center; column-gap: 1rem; width: 100%; padding-inline: .5rem; background: var(--color-base-100); white-space: nowrap; }
+  .pick-row > :first-child { position: sticky; left: 0; z-index: 1; align-self: stretch; display: flex; align-items: center; background: inherit; }
+}
+
 /* แบบฟอร์ม A4 */
 .sheet { font-family: 'Sarabun', 'TH Sarabun New', sans-serif; background: #fff; color: #111; width: 210mm; min-height: 296mm; padding: 13mm 14mm; font-size: 13px; line-height: 1.45; position: relative; }
 .sheet table { width: 100%; border-collapse: collapse; }

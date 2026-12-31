@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { buildSchedule, byYear, installmentDate, totalOf } from '../domain/schedule.js'
 import { baht, satang, stagesOf, thaiDate } from './format.js'
 import StageList from './StageList.vue'
+import TableScroll from './TableScroll.vue'
 const props = defineProps({ result: Object, rate: Number, payoutDate: String })
 const monthly = ref(false)
 const rows = computed(() => buildSchedule(props.result.amount, stagesOf(props.result), props.rate, props.result) ?? [])
@@ -22,13 +23,13 @@ const last = computed(() => rows.value[rows.value.length - 1])
       <button type="button" class="btn join-item" :class="{ 'btn-primary': !monthly }" :aria-pressed="!monthly" @click="monthly = false">รายปี</button>
       <button type="button" class="btn join-item" :class="{ 'btn-primary': monthly }" :aria-pressed="monthly" @click="monthly = true">รายงวด</button>
     </div>
-    <div class="overflow-auto max-h-[28rem]" tabindex="0" aria-label="ตารางผ่อน">
-      <table class="table num [&_:is(th,td)]:text-[0.8rem] sm:[&_:is(th,td)]:text-base [&_:is(th,td)]:px-0.5 sm:[&_:is(th,td)]:px-3 [&_:is(th,td)]:py-2 [&_:is(th,td):not(:first-child)]:text-right">
-        <thead class="text-base-content sticky top-0 bg-base-100"><tr><th>{{ monthly ? 'งวด' : 'ปีที่' }}</th><th>{{ monthly ? 'ค่างวด' : 'จ่ายทั้งปี' }}</th><th>ดอกเบี้ย<span v-if="monthly" class="sm:hidden block font-normal muted">เงินต้น</span></th><th :class="{ 'max-sm:hidden': monthly }">เงินต้น</th><th>คงเหลือ</th></tr></thead>
-        <tbody v-if="monthly"><tr v-if="opening"><td>ก่อนงวด 1<span class="block text-[0.72rem] sm:text-[0.82rem] muted whitespace-nowrap">{{ thaiDate(installmentDate(payoutDate, 0)) }}</span></td><td class="font-semibold">{{ satang(opening) }}</td><td>{{ satang(opening) }}<span v-if="monthly" class="sm:hidden block font-normal muted">0.00</span></td><td :class="{ 'max-sm:hidden': monthly }">0.00</td><td>{{ satang(result.amount) }}</td></tr><tr v-for="r in rows" :key="r.no"><td>{{ r.no }}<span class="block text-[0.72rem] sm:text-[0.82rem] muted whitespace-nowrap">{{ thaiDate(installmentDate(payoutDate, r.no)) }}</span></td><td class="font-semibold">{{ satang(r.payment) }}</td><td>{{ satang(r.interest) }}<span v-if="monthly" class="sm:hidden block font-normal muted">{{ satang(r.principal) }}</span></td><td :class="{ 'max-sm:hidden': monthly }">{{ satang(r.principal) }}</td><td>{{ satang(r.after) }}</td></tr></tbody>
+    <TableScroll label="ตารางผ่อน" class="max-h-[28rem]">
+      <table class="data-table num">
+        <thead class="text-base-content sticky top-0 z-2 [&_th]:bg-base-100"><tr><th>{{ monthly ? 'งวด' : 'ปีที่' }}</th><th v-if="monthly" class="col-text">วันที่</th><th>{{ monthly ? 'ค่างวด' : 'จ่ายทั้งปี' }}</th><th>ดอกเบี้ย</th><th>เงินต้น</th><th>คงเหลือ</th></tr></thead>
+        <tbody v-if="monthly"><tr v-if="opening"><td>ก่อนงวด 1</td><td class="col-text">{{ thaiDate(installmentDate(payoutDate, 0)) }}</td><td class="font-semibold">{{ satang(opening) }}</td><td>{{ satang(opening) }}</td><td>0.00</td><td>{{ satang(result.amount) }}</td></tr><tr v-for="r in rows" :key="r.no"><td>{{ r.no }}</td><td class="col-text">{{ thaiDate(installmentDate(payoutDate, r.no)) }}</td><td class="font-semibold">{{ satang(r.payment) }}</td><td>{{ satang(r.interest) }}</td><td>{{ satang(r.principal) }}</td><td>{{ satang(r.after) }}</td></tr></tbody>
         <tbody v-else><tr v-for="y in years" :key="y.no"><td>{{ y.no }}</td><td class="font-semibold">{{ baht(y.payment) }}</td><td>{{ baht(y.interest) }}</td><td>{{ baht(y.principal) }}</td><td>{{ baht(y.after) }}</td></tr></tbody>
-        <tfoot class="text-base-content sticky bottom-0 bg-base-100"><tr><th>รวม</th><th>{{ show(total.payment) }}</th><th>{{ show(total.interest) }}<span v-if="monthly" class="sm:hidden block font-normal muted">{{ show(total.principal) }}</span></th><th :class="{ 'max-sm:hidden': monthly }">{{ show(total.principal) }}</th><th></th></tr></tfoot>
+        <tfoot class="text-base-content sticky bottom-0 z-2 [&_th]:bg-base-100"><tr><th>รวม</th><th v-if="monthly"></th><th>{{ show(total.payment) }}</th><th>{{ show(total.interest) }}</th><th>{{ show(total.principal) }}</th><th></th></tr></tfoot>
       </table>
-    </div>
+    </TableScroll>
   </div>
 </template>
