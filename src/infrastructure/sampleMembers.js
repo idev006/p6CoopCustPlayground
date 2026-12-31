@@ -2,7 +2,7 @@
 export const sampleMembers = (lastPaidDate) => [
   {
     id: 'many-debts', title: 'มีหนี้หลายที่', summary: 'หนี้สหกรณ์อื่นและบัตร รวมค่างวด 30,700 บาทต่อเดือน', goal: 'lighter', amount: 1700000, years: 10,
-    member: { name: 'ร.ต.ต.ตัวอย่าง รวมหนี้', phone: '0800000001', gender: 'male', memberNo: 'T-001', unit: 'สภ.ตัวอย่าง', birthYear: 2521, salary: 48200, shares: 24000, monthlyShare: 500, otherDeductions: 2850, existingInsurance: 0, guarantor1: 'ร.ต.อ.สมมติ หนึ่ง', guarantor2: 'ด.ต.สมมติ สอง' },
+    member: { name: 'ร.ต.ต.ตัวอย่าง รวมหนี้', phone: '0800000001', gender: 'male', memberNo: 'T-001', unit: 'สภ.ตัวอย่าง', birthYear: 2521, salary: 48200, shares: 24000, monthlyShare: 500, otherDeductions: 2850, deductions: { tax: 650, gpf: 1200, funeral: 600, other: 400 }, existingInsurance: 0, guarantor1: 'ร.ต.อ.สมมติ หนึ่ง', guarantor2: 'ด.ต.สมมติ สอง' },
     debts: [
       { id: 'd1', type: 'other_coop', lender: 'สหกรณ์ออมทรัพย์ตัวอย่าง', balance: 1650000, shareOffset: 420000, monthly: 26500, close: true },
       { id: 'd2', type: 'institution', lender: 'บัตรเครดิตตัวอย่าง', balance: 85000, monthly: 4200, close: true },
@@ -14,4 +14,4 @@ export const sampleMembers = (lastPaidDate) => [
     debts: [{ id: 'd1', type: 'own_ordinary', lender: '', balance: 194000, monthly: 3000, lastPaidDate, close: true }],
   },
 ]
-export const emptyMember = () => ({ name: '', phone: '', gender: null, memberNo: '', unit: '', birthYear: null, salary: null, shares: 0, monthlyShare: 300, otherDeductions: 0, existingInsurance: 0, guarantor1: '', guarantor2: '' })
+export const emptyMember = () => ({ name: '', phone: '', gender: null, memberNo: '', unit: '', birthYear: null, salary: null, shares: 0, monthlyShare: 300, otherDeductions: 0, deductions: null, existingInsurance: 0, guarantor1: '', guarantor2: '' })

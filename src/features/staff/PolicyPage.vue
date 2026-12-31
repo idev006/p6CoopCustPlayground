@@ -10,9 +10,9 @@ const { show } = useToast()
 const read = () => Object.fromEntries(POLICY_FIELDS.map((f) => [f.key, f.percent ? round2(store.policy[f.key] * 100) : store.policy[f.key]]))
 const form = reactive(read())
 const tag = { excel: ['พบใน Excel', 'badge-success'], conflict: ['Excel ขัดกันเอง', 'badge-warning'], assumed: ['สมมติไว้ รอยืนยัน', 'badge-error'] }
-const bad = () => POLICY_FIELDS.some((f) => !(form[f.key] > 0 || (f.zeroOk && form[f.key] === 0))) || form.maxLoan <= store.policy.minLoan || form.maxYears < store.policy.minYears
+const bad = () => POLICY_FIELDS.some((f) => !f.options && !(form[f.key] > 0 || (f.zeroOk && form[f.key] === 0)) || (f.unit?.startsWith('%') && form[f.key] >= 100)) || form.maxLoan <= store.policy.minLoan || form.maxYears < store.policy.minYears
 async function save() {
-  if (bad()) return show(`ทุกช่องต้องมากกว่า 0 และวงเงินสูงสุดต้องมากกว่าวงเงินขั้นต่ำ และผ่อนได้นานสุดอย่างน้อย ${store.policy.minYears} ปี`, 'error')
+  if (bad()) return show(`ทุกช่องต้องมากกว่า 0 ช่อง % ต้องน้อยกว่า 100 วงเงินสูงสุดต้องมากกว่าวงเงินขั้นต่ำ และผ่อนได้นานสุดอย่างน้อย ${store.policy.minYears} ปี`, 'error')
   await store.save({ ...store.policy, ...Object.fromEntries(POLICY_FIELDS.map((f) => [f.key, f.percent ? form[f.key] / 100 : form[f.key]])) })
   show('บันทึกระเบียบแล้ว มีผลกับแผนที่ยังไม่ส่ง')
 }
@@ -24,7 +24,8 @@ async function reset() { await store.reset(); Object.assign(form, read()); show(
     <form class="panel" @submit.prevent="save">
       <div v-for="f in POLICY_FIELDS" :key="f.key" class="grid sm:grid-cols-[1.6fr_1fr] gap-x-6 gap-y-2 items-center py-4 border-b border-base-300">
         <label :for="f.key"><span class="font-medium">{{ f.label }}</span> <span class="badge badge-soft ml-1" :class="tag[f.source][1]">{{ tag[f.source][0] }}</span><span class="block text-sm muted">{{ f.note }}</span></label>
-        <MoneyInput :id="f.key" v-model="form[f.key]" :unit="f.unit" />
+        <select v-if="f.options" :id="f.key" v-model="form[f.key]" class="select w-full h-11 text-base"><option v-for="[v, t] in f.options" :key="v" :value="v">{{ t }}</option></select>
+        <MoneyInput v-else :id="f.key" v-model="form[f.key]" :unit="f.unit" />
       </div>
       <div class="flex flex-wrap gap-3 mt-5"><button class="btn btn-secondary">บันทึกระเบียบ</button><button type="button" class="btn btn-ghost" @click="reset">คืนค่าเริ่มต้น</button></div>
     </form>

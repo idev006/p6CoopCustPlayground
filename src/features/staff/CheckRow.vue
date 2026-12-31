@@ -8,6 +8,7 @@ const emit = defineEmits(['set', 'flag'])
 const editing = ref(false)
 const draftValue = ref(null)
 const show = (v) => itemText({ kind: props.item.kind, value: v }) || (props.item.optional ? 'ไม่ได้ระบุ' : 'ยังไม่ได้กรอก')
+const confirm = computed(() => props.item.kind === 'confirm')
 const blank = computed(() => !itemText(props.item))
 const changed = computed(() => props.check?.done && props.check.value !== props.item.value)
 function edit() { draftValue.value = props.check?.value ?? props.item.value; editing.value = true }
@@ -30,16 +31,19 @@ function save() {
       <select v-if="item.kind === 'gender'" v-model="draftValue" class="select flex-1 h-11 text-base" :aria-label="item.label"><option v-for="(g, k) in GENDERS" :key="k" :value="k">{{ g }}</option></select>
       <MoneyInput v-else-if="item.kind !== 'text'" v-model="draftValue" :plain="item.kind === 'year'" :unit="item.kind === 'year' ? '' : 'บาท'" :label="`ค่าที่ถูกต้องของ ${item.label}`" />
       <input v-else v-model="draftValue" class="input flex-1 h-11 text-base" :aria-label="`ค่าที่ถูกต้องของ ${item.label}`" />
-      <button class="btn btn-secondary">ใช้ค่านี้</button><button type="button" class="btn btn-ghost" @click="editing = false">ยกเลิก</button>
+      <button class="btn btn-secondary" :disabled="!item.optional && !String(draftValue ?? '').trim()">ใช้ค่านี้</button><button type="button" class="btn btn-ghost" @click="editing = false">ยกเลิก</button>
     </form>
     <template v-else>
       <p class="num md:text-right text-lg" :class="{ 'text-base': item.kind === 'text' }">
-        <template v-if="changed"><s v-if="!blank" class="muted text-base">{{ show(item.value) }}</s> <b class="font-semibold text-warning">{{ show(check.value) }}</b></template>
+        <template v-if="confirm" />
+        <template v-else-if="changed"><s v-if="!blank" class="muted text-base">{{ show(item.value) }}</s> <b class="font-semibold text-warning">{{ show(check.value) }}</b></template>
         <template v-else>{{ show(item.value) }}</template>
       </p>
       <div class="flex flex-wrap gap-1.5 md:justify-end md:w-72">
-        <template v-if="!locked">
-          <button type="button" class="btn" :class="check?.done && !changed ? 'btn-success' : 'btn-soft btn-success'" :aria-pressed="!!check?.done && !changed" :disabled="blank && !item.optional" @click="emit('set', { done: true, value: item.value })">{{ blank && item.optional ? 'เว้นว่าง' : 'ตรง' }}</button>
+        <button v-if="confirm && !locked" type="button" class="btn" :class="check?.done ? 'btn-success' : 'btn-soft btn-success'" :aria-pressed="!!check?.done" @click="emit('set', { done: true, value: true })">ไม่มีแล้ว</button>
+        <span v-else-if="confirm" class="text-success">{{ check?.done ? 'ไม่มีหนี้อื่น' : '' }}</span>
+        <template v-else-if="!locked">
+          <button v-if="!(blank && !changed && item.optional && item.staffOnly)" type="button" class="btn" :class="changed ? 'btn-ghost' : check?.done ? 'btn-success' : 'btn-soft btn-success'" :aria-pressed="!!check?.done && !changed" :disabled="blank && !item.optional" @click="emit('set', { done: true, value: item.value })">{{ blank && item.optional ? 'เว้นว่าง' : changed ? 'คืนค่าลูกค้า' : 'ตรง' }}</button>
           <button type="button" class="btn" :class="changed ? 'btn-warning' : 'btn-soft'" @click="edit">{{ blank && !changed ? 'เติมค่า' : 'แก้ค่า' }}</button>
           <button v-if="!item.staffOnly" type="button" class="btn" :class="flagged ? 'btn-error' : 'btn-ghost'" :aria-pressed="flagged" @click="emit('flag')">ให้ลูกค้าแก้</button>
         </template>

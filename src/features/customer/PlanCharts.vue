@@ -26,7 +26,7 @@ const year = computed(() => years.value[picked.value])
 const yearBox = ref(null), yearSeen = useSeen(yearBox)
 const h = (v) => `${(v / top.value[top.value.length - 1]) * 100}%`
 
-const trade = computed(() => termTradeOff(draft.terms))
+const trade = computed(() => termTradeOff(draft.terms, r.value))
 const span = computed(() => [draft.terms[0]?.years, draft.terms.at(-1)?.years])
 const now = computed(() => draft.plan.years)
 const allowed = computed(() => allowedYears(draft.terms))
@@ -96,7 +96,7 @@ const yearsText = (x) => (Number.isInteger(x) ? `ผ่อน ${x} ปี` : ter
 
     <div v-if="draft.terms.length > 1" class="panel lg:col-span-2">
       <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 min-h-12"><h2>ผ่อนสั้นหรือยาว แลกอะไรกัน</h2><button v-if="moved" type="button" class="btn btn-outline" @click="restore">กลับไป{{ yearsText(origin.years) }}</button></div>
-      <p class="muted mt-1">จับจุดบนกราฟไหนก็ได้แล้วลาก แผนทั้งหน้าจะเปลี่ยนตาม<template v-if="allowed[0] !== span[0] || allowed[1] !== span[1]"> พื้นสีเทาคือยังไม่ผ่านเกณฑ์เงินเดือนหรืออายุ</template><template v-if="r.stages.length > 1"> กราฟนี้คิดแบบเท่ากันทุกงวด</template></p>
+      <p class="muted mt-1">จับจุดบนกราฟไหนก็ได้แล้วลาก แผนทั้งหน้าจะเปลี่ยนตาม<template v-if="allowed[0] !== span[0] || allowed[1] !== span[1]"> พื้นสีเทาคือยังไม่ผ่านเกณฑ์เงินเดือน เงินเหลือใช้ หรืออายุ</template><template v-if="r.stages.length > 1"> กราฟนี้คิดแบบเท่ากันทุกงวด</template></p>
       <input type="range" class="range range-primary w-full mt-4" :min="span[0]" :max="span[1]" step="1" :value="Math.round(now)" aria-label="ผ่อนกี่ปี" :aria-valuetext="yearsText(now)" @pointerdown="grab" @pointerup="release" @pointercancel="release" @change="release" @keydown="begin" @input="pick(Number($event.target.value))" />
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 mt-5">
         <div><h3>จ่ายต่อเดือน ยิ่งนานยิ่งเบา</h3><LineChart class="mt-2" label="ค่างวดต่อเดือนตามจำนวนปี" :series="[{ name: 'บาทต่อเดือน', color: 'var(--chart-principal)', points: trade.monthly }]" :at="now" :x-text="yearsText" :y-text="baht" :from="origin?.years" :allowed="allowed" @start="grab" @stop="release" @pick="pick" /></div>

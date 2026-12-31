@@ -37,7 +37,7 @@ function start(id) {
 }
 function resume() { session.enter('customer'); router.push(draft.ready ? '/play' : '/me') }
 function staff() { session.enter('staff'); router.push('/staff') }
-async function clearAll() { await requests.clearAll(); draft.started = false; show('ล้างคำขอและร่างทั้งหมดแล้ว') }
+async function clearAll() { await requests.clearAll(); await draft.clear(); show('ล้างคำขอและร่างทั้งหมดแล้ว') }
 </script>
 <template>
   <section class="bg-[#2b2860] text-white">
@@ -46,8 +46,9 @@ async function clearAll() { await requests.clearAll(); draft.started = false; sh
         <h1>ลองวางแผนเงินกู้ให้พอใจ แล้วค่อยส่งให้เจ้าหน้าที่ตรวจ</h1>
         <p class="mt-3 text-lg opacity-90 max-w-prose">ดูได้ทันทีว่าเงินกู้ไปไหนบ้าง ผ่อนเดือนละเท่าไร และเงินเดือนเหลือพอใช้ไหม ลองกี่ครั้งก็ได้ ยังไม่มีผลผูกพัน</p>
         <div class="mt-6 flex flex-wrap gap-3">
+          <router-link to="/quick" class="btn btn-lg" :class="draft.started ? 'btn-outline text-white border-white/60 hover:bg-white/12 hover:border-white order-2' : 'btn-accent'">กู้แล้วได้เท่าไร ดูเลย</router-link>
           <button v-if="draft.started" type="button" class="btn btn-accent btn-lg" @click="resume">{{ draft.ready ? 'เล่นแผนเดิมต่อ' : 'ตอบคำถามต่อ' }}</button>
-          <button type="button" class="btn btn-lg" :class="draft.started ? 'btn-outline text-white border-white/60 hover:bg-white/12 hover:border-white' : 'btn-accent'" @click="ask()">{{ draft.started ? 'เริ่มใหม่ด้วยข้อมูลของฉัน' : 'เริ่มด้วยข้อมูลของฉัน' }}</button>
+          <button type="button" class="btn btn-lg btn-outline text-white border-white/60 hover:bg-white/12 hover:border-white" :class="{ 'order-3': draft.started }" @click="ask()">{{ draft.started ? 'เริ่มใหม่ด้วยข้อมูลของฉัน' : 'เริ่มด้วยข้อมูลของฉัน' }}</button>
         </div>
         <router-link v-if="returned" :to="`/track/${returned.id}`" class="mt-4 flex items-center gap-2 rounded-lg bg-warning text-warning-content p-3 font-medium"><Icon name="pin" />คำขอ {{ returned.id }} ถูกส่งกลับ แตะดูว่าต้องแก้อะไร</router-link>
         <router-link v-if="requests.rows.length" to="/track" class="inline-flex items-center gap-1.5 min-h-11 mt-3 underline underline-offset-4"><Icon name="pin" />ดูคำขอที่ส่งไปแล้ว {{ requests.rows.length }} ใบ</router-link>

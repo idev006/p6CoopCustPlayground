@@ -12,28 +12,38 @@ export function installmentDate(payoutDate, no) {
   return d.toISOString().slice(0, 10)
 }
 
-// จำนวนวันของแต่ละงวดใช้ซ้ำทุกครั้งที่ลองแผน จึงจำไว้ต่อวันรับเงิน งวดแรกนับจากวันรับเงิน
+// จำนวนวันของแต่ละงวดใช้ซ้ำทุกครั้งที่ลองแผน จึงจำไว้ต่อวันรับเงิน
+// งวดแรกนับจากวันรับเงิน หรือจากสิ้นเดือนที่รับเงินถ้าเก็บดอกเบี้ยช่วงแรกแยก
 const memo = new Map()
-function periodDays(payoutDate) {
-  if (!memo.has(payoutDate)) {
+const isSeparate = (cal) => cal.firstInterest === 'separate'
+function periodDays(cal) {
+  const { payoutDate } = cal, key = `${payoutDate}${isSeparate(cal)}`
+  if (!memo.has(key)) {
     if (memo.size > 50) memo.clear()
-    let from = payoutDate
-    memo.set(payoutDate, Array.from({ length: MAX_ROWS }, (_, i) => { const to = installmentDate(payoutDate, i + 1), n = daysBetween(from, to); from = to; return n }))
+    let from = isSeparate(cal) ? installmentDate(payoutDate, 0) : payoutDate
+    memo.set(key, Array.from({ length: MAX_ROWS }, (_, i) => { const to = installmentDate(payoutDate, i + 1), n = daysBetween(from, to); from = to; return n }))
   }
-  return memo.get(payoutDate)
+  return memo.get(key)
 }
 const isDaily = (cal) => cal?.dayBasis > 0 && /^\d{4}-\d{2}-\d{2}$/.test(cal.payoutDate ?? '')
 
 /** ดอกเบี้ยเฉลี่ยต่อเดือน ใช้ดูว่าค่างวดพอดอกเบี้ยไหม ไม่ใช้คิดเงินจริง */
 export const averageInterest = (balance, annualRate) => round2((balance * annualRate) / 12)
 
+/** ดอกเบี้ยวันรับเงินถึงสิ้นเดือนนั้น เฉพาะเมื่อระเบียบให้เก็บแยก (firstInterest = 'separate') ไม่อยู่ในงวดใด */
+export function openingInterest(principal, annualRate, cal) {
+  if (!isDaily(cal) || !isSeparate(cal)) return { openingDays: 0, openingInterest: 0 }
+  const openingDays = daysBetween(cal.payoutDate, installmentDate(cal.payoutDate, 0))
+  return { openingDays, openingInterest: round2((principal * annualRate * openingDays) / cal.dayBasis) }
+}
+
 /**
  * จ่ายหนึ่งงวด ดอกเบี้ย = เงินต้นคงเหลือ x อัตรา x จำนวนวันจริง / dayBasis หักดอกเบี้ยก่อน ที่เหลือจึงตัดเงินต้น
  * ดอกเบี้ยที่จ่ายไม่ครบ (งวดแรกอาจนับถึง 61 วัน) ค้างไว้งวดถัดไปโดยไม่คิดดอกซ้อน
- * cal = { payoutDate, dayBasis } ไม่ส่ง = 1/12 ของปีต่อเดือน ใช้กับสัญญาที่บันทึกก่อนเปลี่ยนเป็นรายวันเท่านั้น
+ * cal = { payoutDate, dayBasis, firstInterest } ไม่ส่ง = 1/12 ของปีต่อเดือน ใช้กับสัญญาที่บันทึกก่อนเปลี่ยนเป็นรายวันเท่านั้น
  */
 export function payOnce({ balance, accrued = 0 }, due, no, annualRate, cal, final = false) {
-  const days = isDaily(cal) ? periodDays(cal.payoutDate)[no - 1] : null
+  const days = isDaily(cal) ? periodDays(cal)[no - 1] : null
   const added = days == null ? averageInterest(balance, annualRate) : round2((balance * annualRate * days) / cal.dayBasis)
   const interestDue = round2(accrued + added), owed = round2(balance + interestDue)
   const payment = final || owed - due <= RESIDUE ? owed : due
@@ -64,17 +74,19 @@ export function buildSchedule(principal, installment, annualRate, cal) {
 
 export function summarizeSchedule(principal, installment, annualRate, cal) {
   const rows = buildSchedule(principal, installment, annualRate, cal)
-  if (!rows) return { totalInterest: Infinity, actualMonths: Infinity, lastPayment: 0 }
-  return { totalInterest: round2(rows.reduce((t, r) => t + r.interest, 0)), actualMonths: rows.length, lastPayment: rows[rows.length - 1]?.payment ?? 0 }
+  const opening = openingInterest(principal, annualRate, cal)
+  if (!rows) return { ...opening, totalInterest: Infinity, actualMonths: Infinity, lastPayment: 0 }
+  return { ...opening, totalInterest: round2(rows.reduce((t, r) => t + r.interest, opening.openingInterest)), actualMonths: rows.length, lastPayment: rows[rows.length - 1]?.payment ?? 0 }
 }
 
-export const totalOf = (rows) => Object.fromEntries(['payment', 'interest', 'principal'].map((k) => [k, round2(rows.reduce((t, r) => t + r[k], 0))]))
+// opening = ดอกเบี้ยช่วงแรกที่เก็บแยก นับรวมในยอดรวมและในปีแรก
+export const totalOf = (rows, opening = 0) => Object.fromEntries(['payment', 'interest', 'principal'].map((k) => [k, round2(rows.reduce((t, r) => t + r[k], k === 'principal' ? 0 : opening))]))
 
-export function byYear(rows) {
+export function byYear(rows, opening = 0) {
   const years = []
   for (let i = 0; i < rows.length; i += 12) {
     const part = rows.slice(i, i + 12)
-    const add = (k) => round2(part.reduce((t, r) => t + r[k], 0))
+    const add = (k) => round2(part.reduce((t, r) => t + r[k], i || k === 'principal' ? 0 : opening))
     years.push({ no: years.length + 1, interest: add('interest'), principal: add('principal'), payment: add('payment'), after: part[part.length - 1].after })
   }
   return years

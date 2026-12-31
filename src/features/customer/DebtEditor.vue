@@ -4,6 +4,7 @@ import { DEBT_TYPES } from '../../domain/loan.js'
 import { useDraft } from '../../stores/draft.js'
 import { thaiDate } from '../../ui/format.js'
 import MoneyInput from '../../ui/MoneyInput.vue'
+import DateInput from '../../ui/DateInput.vue'
 import FieldRow from '../../ui/FieldRow.vue'
 import Icon from '../../ui/Icon.vue'
 const props = defineProps({ showErrors: Boolean })
@@ -31,7 +32,7 @@ async function add(type) {
         <FieldRow label="ยอดคงเหลือ" :error="err(d, 'balance')"><MoneyInput v-model="d.balance" :invalid="!!err(d, 'balance')" /></FieldRow>
         <FieldRow label="ส่งต่อเดือน" :hint="d.balance > 0 && !d.monthly ? 'ยังเป็น 0 ถ้าผ่อนอยู่ให้กรอก ไม่เช่นนั้นจะเทียบกับค่างวดเดิมผิด' : ''"><MoneyInput v-model="d.monthly" /></FieldRow>
         <FieldRow v-if="d.type === 'other_coop'" label="หุ้นของฉันที่สหกรณ์นั้น" hint="เมื่อลาออก นำหุ้นมาหักหนี้ได้"><MoneyInput v-model="d.shareOffset" /></FieldRow>
-        <FieldRow v-if="DEBT_TYPES[d.type].own" label="วันที่ชำระล่าสุด" :hint="`${thaiDate(d.lastPaidDate)} ใช้คิดดอกเบี้ยถึงวันปิดสัญญา`"><input v-model="d.lastPaidDate" type="date" class="input w-full h-11 text-base" /></FieldRow>
+        <FieldRow v-if="DEBT_TYPES[d.type].own" label="วันที่ชำระล่าสุด" :hint="`${thaiDate(d.lastPaidDate)} ใช้คิดดอกเบี้ยถึงวันปิดสัญญา`"><DateInput v-model="d.lastPaidDate" /></FieldRow>
       </div>
       <button type="button" class="btn btn-ghost btn-sm mt-3 text-error" @click="draft.removeDebt(d.id)">ลบหนี้รายการนี้</button>
     </fieldset>

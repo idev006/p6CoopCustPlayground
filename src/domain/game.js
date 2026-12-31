@@ -4,7 +4,7 @@ import { evaluateGates } from './gates.js'
 import { calculateLoan } from './loan.js'
 import { nn, round2 } from './money.js'
 import { fixedLast } from './repayment.js'
-import { LOAN_STEP, bestOf, cashTarget, legalPlans, smallestLoanFor } from './solver.js'
+import { LOAN_STEP, bestOf, cashTarget, legalPlans, smallestLoanFor, whyBlocked } from './solver.js'
 
 /** ราคาที่จ่ายให้สัญญาใหม่ นอกจากเงินต้น */
 export const costOf = (r) => round2(r.totalInterest + r.premium)
@@ -22,13 +22,15 @@ export function readBoard(ctx, result = calculateLoan(ctx), gates = evaluateGate
   const cash = { id: 'cash', value: result.netCash, target, fill: target ? clamp01(result.netCash / target) : result.netCash >= 0 ? 1 : 0 }
   if (!plans.length) {
     return {
-      blocked: true,
+      blocked: true, why: whyBlocked(ctx),
       meters: [{ id: 'monthly', value: result.debtAfter, best: null, fill: 0 }, { id: 'cost', value: costOf(result), best: null, fill: 0 }, cash],
       mission: { done: false, gap: null, hint: gates.find((g) => !g.ok)?.fix ?? '', plan: null, tradeOff: 0 },
     }
   }
   const monthly = plans.map((p) => p.r.debtAfter)
   const cost = plans.map((p) => costOf(p.r))
+  // เฉลยขยับวงเงินทีละ 10,000 แผนที่ผ่านครบของลูกค้าจึงอาจดีกว่าเล็กน้อย นับเป็นค่าดีสุดด้วย
+  if (passed) { monthly.push(result.debtAfter); cost.push(costOf(result)) }
   const best = { monthly: Math.min(...monthly), cost: Math.min(...cost) }
   const meters = [
     { id: 'monthly', value: result.debtAfter, best: best.monthly, fill: between(result.debtAfter, best.monthly, Math.max(...monthly)) },

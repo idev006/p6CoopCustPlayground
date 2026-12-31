@@ -1,0 +1,43 @@
+import { describe, expect, it } from 'vitest'
+import { levelPay, monthsForBudget, newQuick, quickQuote } from '../src/application/quickQuote.js'
+import { calculateLoan } from '../src/domain/loan.js'
+import { DEFAULT_POLICY as policy } from '../src/domain/policy.js'
+
+const env = { policy, today: '2026-12-31', payoutDate: '2027-01-14' }
+const ask = (over = {}) => quickQuote({ ...newQuick(), ...over }, env)
+
+describe('ถามเร็ว', () => {
+  it('ใส่แค่ยอดกู้กับจำนวนงวด รู้ค่างวดและรายการหัก แต่ไม่เดาเบี้ยประกัน', () => {
+    const { result: r, known } = ask({ amount: 500000, months: 120 })
+    expect(known).toBe(false)
+    expect(r).toMatchObject({ months: 120, installment: 5400, sharesToBuy: 75000, premium: 0, netCash: 425000 })
+  })
+  it('รู้ปีเกิดกับเพศแล้ว ตัวเลขเท่ากับหน้าลองเล่นทุกบาท', () => {
+    const { result: r } = ask({ birthYear: 2530, gender: 'male', shares: 20000, payoff: 100000 })
+    const full = calculateLoan({ policy, member: { name: 'ก', birthYear: 2530, gender: 'male', shares: 20000, salary: 40000, monthlyShare: 500 }, debts: [{ id: 'a', type: 'institution', lender: 'ข', balance: 100000, monthly: 3000, close: true }], plan: { amount: 500000, years: 10, payoutDate: env.payoutDate, insuranceMode: 'full', steps: [] } })
+    for (const k of ['installment', 'premium', 'sharesToBuy', 'externalPayoff', 'netCash', 'totalInterest', 'lastPayment']) expect(r[k]).toBe(full[k])
+    expect(r.netCash).toBeCloseTo(500000 - 100000 - 55000 - r.premium, 2)
+  })
+  it('รู้เงินที่ผ่อนไหว ได้จำนวนงวดสั้นที่สุดที่ไม่เกินนั้น', () => {
+    for (const [amount, budget] of [[500000, 6000], [1200000, 15000], [80000, 1000]]) {
+      const n = monthsForBudget(amount, budget, policy, 240)
+      expect(levelPay(amount, n, policy)).toBeLessThanOrEqual(budget)
+      if (n > 24) expect(levelPay(amount, n - 1, policy)).toBeGreaterThan(budget)
+      expect(ask({ amount, by: 'budget', budget }).result.installment).toBe(levelPay(amount, n, policy))
+    }
+  })
+  it('ผ่อนไหวน้อยไป แสดงแผนที่นานที่สุดและบอกว่ายังไม่พอ', () => {
+    expect(ask({ by: 'budget', budget: 1000 })).toMatchObject({ overBudget: true, result: { months: 240 } })
+    expect(ask({ by: 'budget', budget: null })).toMatchObject({ overBudget: true })
+  })
+  it('อายุจำกัดจำนวนงวด และบอกเมื่อเกินเกณฑ์', () => {
+    expect(ask({ birthYear: 2508, gender: 'male' })).toMatchObject({ max: 60, overAge: true, tooOld: false })
+    expect(ask({ birthYear: 2504, gender: 'male' }).tooOld).toBe(true)
+    expect(ask({ birthYear: 1987 })).toMatchObject({ known: false, yearError: expect.stringContaining('2530') })
+    expect(ask({ birthYear: 2508, gender: 'male' }).options.every((o) => o.endAge <= policy.maxEndAge)).toBe(true)
+  })
+  it('ช่องว่างไม่ทำให้พัง', () => {
+    const { result: r } = ask({ amount: null, months: null, shares: null })
+    expect([r.installment, r.netCash, r.totalInterest].every(Number.isFinite)).toBe(true)
+  })
+})

@@ -1,14 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { calculateLoan } from '../src/domain/loan.js'
 import { DEFAULT_POLICY } from '../src/domain/policy.js'
+import { yearlySplit } from '../src/domain/insights.js'
 import { buildSchedule, totalOf } from '../src/domain/schedule.js'
 
 // ค่าคาดหวังคำนวณแยกด้วย Python จากปฏิทินจริง
-const ctx = (plan) => ({
-  member: { gender: 'male', birthYear: 2530, salary: 60000, shares: 0, monthlyShare: 500, otherDeductions: 1000 }, debts: [], policy: { ...DEFAULT_POLICY },
+const ctx = (plan, policy) => ({
+  member: { gender: 'male', birthYear: 2530, salary: 60000, shares: 0, monthlyShare: 500, otherDeductions: 1000 }, debts: [], policy: { ...DEFAULT_POLICY, ...policy },
   plan: { goal: 'lighter', amount: 1700000, years: 10, payoutDate: '2027-12-20', insuranceMode: 'full', steps: [], ...plan },
 })
-const of = (plan) => { const r = calculateLoan(ctx(plan)); return { r, rows: buildSchedule(r.amount, r.stages, r.interestRate, r) } }
+const of = (plan, policy) => { const r = calculateLoan(ctx(plan, policy)); return { r, rows: buildSchedule(r.amount, r.stages, r.interestRate, r) } }
 
 describe('ดอกเบี้ยรายวัน', () => {
   it('นับวันจริงทุกงวด งวดแรกจากวันรับเงิน ก.พ. ปีอธิกสุรทิน 29 วัน', () => {
@@ -35,5 +36,19 @@ describe('ดอกเบี้ยรายวัน', () => {
   })
   it('สัญญาที่บันทึกก่อนเปลี่ยนวิธี (ไม่มี dayBasis) ยังพิมพ์ตารางเดิม', () => {
     expect(buildSchedule(340000, 2700, 0.05)[0]).toMatchObject({ days: null, interest: 1416.67 })
+  })
+  it('เก็บดอกเบี้ยช่วงแรกแยก: งวดแรกนับจากสิ้นเดือน ค่างวดและเงินที่ได้เท่าเดิม', () => {
+    const together = of().r, { r, rows } = of({}, { firstInterest: 'separate' })
+    expect(r).toMatchObject({ openingDays: 11, openingInterest: 2561.64, installment: together.installment, netCash: together.netCash })
+    expect(rows[0]).toMatchObject({ days: 31, interest: 7219.18 })
+    expect(r.lastPayment).toBeLessThan(together.lastPayment)
+    expect(totalOf(rows, r.openingInterest).interest).toBe(r.totalInterest)
+    expect(yearlySplit(r).reduce((t, y) => t + Math.round(y.interest * 100), 0)).toBe(Math.round(r.totalInterest * 100))
+  })
+  it('รับเงินวันสิ้นเดือน สองแบบต้องเท่ากัน และระเบียบเดิมที่ไม่มีค่านี้ = รวมในงวดแรก', () => {
+    const pay = { payoutDate: '2027-12-31' }
+    expect(of(pay, { firstInterest: 'separate' }).rows).toEqual(of(pay).rows)
+    expect(of(pay, { firstInterest: 'separate' }).r.openingInterest).toBe(0)
+    expect(of({}, { firstInterest: undefined }).rows).toEqual(of().rows)
   })
 })

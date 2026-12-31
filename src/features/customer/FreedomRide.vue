@@ -12,7 +12,7 @@ const TOP = 26, FOOT = 88 // % ของความสูงฉาก: ยอ�
 const draft = useDraft()
 const line = computed(() => {
   const { result: r, member, plan } = draft
-  return r.stageIssue ? null : buildTimeline({ amount: r.amount, stages: r.stages, interestRate: r.interestRate, dayBasis: r.dayBasis, payoutDate: plan.payoutDate, birthYear: member.birthYear })
+  return r.stageIssue ? null : buildTimeline({ amount: r.amount, stages: r.stages, interestRate: r.interestRate, dayBasis: r.dayBasis, firstInterest: r.firstInterest, payoutDate: plan.payoutDate, birthYear: member.birthYear })
 })
 const pos = ref(0) // งวดที่เหรียญอยู่ เป็นทศนิยมได้ระหว่างกลิ้ง
 const riding = ref(false)
@@ -35,12 +35,20 @@ const say = (m) => ({
 const passed = computed(() => line.value.marks.filter((m) => m.no <= now.value.no).at(-1))
 const story = computed(() => (passed.value ? say(passed.value) : now.value.no ? 'เริ่มผ่อนแล้ว หนี้ค่อย ๆ ลดลง' : 'วันรับเงินกู้ จุดเริ่มต้นของทาง'))
 
+// ให้เห็นทั้งฉากและตัวเลขใต้ฉากก่อนเหรียญเริ่มกลิ้ง
+const box = ref(null)
+function reveal(behavior) {
+  const { top, bottom } = box.value.getBoundingClientRect(), bar = document.querySelector('.stepbar')?.offsetHeight ?? 0
+  if (top < 0 || bottom > innerHeight - bar) box.value.scrollIntoView({ block: 'start', behavior })
+}
 let frame, guard
 function stop() { cancelAnimationFrame(frame); clearTimeout(guard); riding.value = false }
 function arrive() { stop(); pos.value = line.value.end; arrived.value = true }
 function ride() {
   if (riding.value) return stop()
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return arrive()
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches
+  reveal(still ? 'auto' : 'smooth')
+  if (still) return arrive()
   if (done.value) { pos.value = 0; arrived.value = false }
   const from = pos.value, span = line.value.end - from, ms = Math.max(1200, (RIDE_MS * span) / line.value.end)
   const t0 = performance.now()
@@ -60,7 +68,7 @@ watch(() => JSON.stringify([line.value?.end, draft.result.amount, draft.result.s
 onBeforeUnmount(stop)
 </script>
 <template>
-  <section v-if="line" class="panel !p-0 overflow-hidden" aria-labelledby="ride-title">
+  <section v-if="line" ref="box" class="panel !p-0 overflow-hidden" aria-labelledby="ride-title">
     <div class="p-4 sm:px-6 sm:pt-6 flex flex-wrap items-center justify-between gap-3">
       <div class="min-w-0"><h2 id="ride-title">อีกกี่ปีถึงวันหมดหนี้</h2><p class="muted">กดเล่น หรือจับเหรียญลากไปดูปีที่อยากรู้</p></div>
       <button type="button" class="btn btn-accent btn-lg" @click="ride">{{ riding ? 'หยุดดูตรงนี้' : done ? 'ดูอีกครั้ง' : 'กลิ้งไปวันหมดหนี้' }}</button>

@@ -1,6 +1,6 @@
 // ตัวช่วยหาแผน: ลองค่าจริงผ่าน calculateLoan ไม่มีสูตรลัดแยกต่างหาก
 import { calculateLoan } from './loan.js'
-import { evaluateGates } from './gates.js'
+import { evaluateGates, isTooOld } from './gates.js'
 import { nn } from './money.js'
 import { fixedLast } from './repayment.js'
 
@@ -20,6 +20,13 @@ export function smallestLoanFor(ctx, target = 0) {
     if (net(mid * STEP) >= target) hi = mid
     else lo = mid + 1
   }
+  // คงยอดช่วงสุดท้าย: กู้มากขึ้นทำให้ผ่อนนานขึ้นและเบี้ยกระโดด เงินที่ได้จึงไม่ได้เพิ่มตามวงเงินเสมอ ต้องไล่ดูทีละขั้น
+  if (fixedLast(ctx.plan) != null) {
+    for (let k = Math.ceil(policy.minLoan / STEP); k < lo; k++) {
+      const r = calculateLoan({ ...ctx, plan: { ...ctx.plan, amount: k * STEP, premiumOverride: null } })
+      if (r.netCash >= target && !r.stageIssue) return k * STEP
+    }
+  }
   return lo * STEP
 }
 
@@ -33,8 +40,9 @@ export function termOptions(ctx) {
   const first = minYearsOf(ctx)
   return Array.from({ length: ctx.policy.maxYears - first + 1 }, (_, i) => i + first).map((years) => {
     const r = calculateLoan({ ...ctx, plan: { ...ctx.plan, years, steps: [], premiumOverride: null } })
-    return { years, installment: r.installment, totalInterest: r.totalInterest, premium: r.premium, slipLeftPct: r.slipLeftPct, netCash: r.netCash, endAge: r.endAge,
-      ok: years <= limit && r.endAge <= ctx.policy.maxEndAge && r.slipLeftPct >= ctx.policy.minSalaryLeftPct }
+    return { years, installment: r.installment, totalInterest: r.totalInterest, premium: r.premium, slipLeftPct: r.slipLeftPct, netCash: r.netCash, endAge: r.endAge, debtChange: r.debtChange,
+      slipOk: r.slipLeftPct >= ctx.policy.minSalaryLeftPct,
+      ok: years <= limit && r.endAge <= ctx.policy.maxEndAge && r.slipLeftPct >= ctx.policy.minSalaryLeftPct && r.pocketLeft > 0 }
   })
 }
 
@@ -57,6 +65,19 @@ export function legalPlans(ctx) {
     if (p?.ok) plans.push(p)
   }
   return plans
+}
+
+/** ไม่มีแผนไหนผ่านเลยเพราะอะไร คำแนะนำจะได้เป็นทางที่ลองแล้วว่าไปได้จริง: age | cash | debts | goal | none */
+export function whyBlocked(ctx) {
+  if (isTooOld(calculateLoan(ctx).age, ctx.policy)) return 'age'
+  const max = maxYearsFor(ctx), years = [...new Set([max, Math.max(minYearsOf(ctx), Math.round(max / 2))])]
+  const works = (c) => years.some((y) => fitAt(c, y)?.ok)
+  if (cashTarget(ctx) && works({ ...ctx, plan: { ...ctx.plan, wantCash: 0 } })) return 'cash'
+  const n = Math.min(ctx.debts.length, 5) // เกิน 5 ก้อนลองสลับเฉพาะ 5 ก้อนแรก
+  for (let mask = 0; mask < 2 ** n; mask++) {
+    if (works({ ...ctx, debts: ctx.debts.map((d, i) => (i < n ? { ...d, close: !!(mask & (1 << i)) } : d)) })) return 'debts'
+  }
+  return ctx.plan.goal !== 'cheap' && works({ ...ctx, plan: { ...ctx.plan, goal: 'cheap' } }) ? 'goal' : 'none'
 }
 
 const least = (plans, value) => plans.reduce((a, b) => (value(b) < value(a) ? b : a))

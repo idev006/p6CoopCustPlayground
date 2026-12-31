@@ -3,7 +3,7 @@ import { calculateLoan } from '../src/domain/loan.js'
 import { evaluateGates } from '../src/domain/gates.js'
 import { costOf, describeMove, readBoard } from '../src/domain/game.js'
 import { DEFAULT_POLICY } from '../src/domain/policy.js'
-import { legalPlans, maxYearsFor, suggestPlan } from '../src/domain/solver.js'
+import { legalPlans, maxYearsFor, suggestPlan, whyBlocked } from '../src/domain/solver.js'
 import { COINS, shareCoins } from '../src/ui/shareCoins.js'
 import { sampleMembers } from '../src/infrastructure/sampleMembers.js'
 
@@ -83,5 +83,42 @@ describe('แบ่งเหรียญ', () => {
     const n = shareCoins(amounts, total)
     expect(n.reduce((a, b) => a + b)).toBe(COINS)
     amounts.forEach((a, i) => (a > 0 ? expect(n[i]).toBeGreaterThanOrEqual(1) : expect(n[i]).toBe(0)))
+  })
+  it('หนี้ที่จ่ายเองนอกสลิปทำให้เงินไม่พอใช้ ต้องไม่ผ่าน และเฉลยต้องไม่แนะนำแผนแบบนั้น', () => {
+    const car = { id: 'car', type: 'institution', lender: 'รถ', balance: 210000, monthly: 6400, close: false }
+    for (const goal of ['cash', 'lighter', 'cheap']) {
+      const ctx = { ...ctxOf(0, { goal, wantCash: 30000, amount: 437000, years: 2 }), debts: [car] }
+      ctx.member = { ...ctx.member, salary: 27500, shares: 60000, monthlyShare: 1000, otherDeductions: 1200, deductions: null }
+      const r = calculateLoan(ctx)
+      expect(r.slipLeftPct).toBeGreaterThan(20)
+      expect(r.pocketLeft).toBeLessThan(0)
+      expect(evaluateGates(r, ctx).find((g) => g.id === 'pocket').ok).toBe(false)
+      expect(readBoard(ctx).mission.done).toBe(false)
+      for (const p of legalPlans(ctx)) expect(p.r.pocketLeft).toBeGreaterThan(0)
+    }
+  })
+  it('อายุเกินเกณฑ์แม้ผ่อนสั้นที่สุด บอกตรง ๆ ไม่แนะนำให้ลดงวดหรือสลับหนี้', () => {
+    const ctx = { ...ctxOf(0, { amount: 500000, years: 2 }), debts: [] }
+    ctx.member = { ...ctx.member, birthYear: 2504, salary: 71000, shares: 900000 }
+    expect(readBoard(ctx)).toMatchObject({ blocked: true, why: 'age' })
+    expect(evaluateGates(calculateLoan(ctx), ctx).find((g) => g.id === 'age')).toMatchObject({ ok: false, fix: expect.stringContaining('ปรึกษาเจ้าหน้าที่') })
+  })
+  it('ไม่แนะนำทางที่ทำไม่ได้: ผ่อนนานสุดและกู้พอดีแล้ว', () => {
+    const ctx = ctxOf(0, { amount: 1500000 })
+    ctx.member = { ...ctx.member, birthYear: 2520, salary: 15000 }
+    ctx.debts = [{ id: 'x', type: 'other_coop', lender: 'ก', balance: 1500000, monthly: 9000, shareOffset: 0, close: true }]
+    ctx.plan.years = maxYearsFor(ctx)
+    ctx.plan.amount = suggestPlan(ctx, 'fit').amount
+    const gate = evaluateGates(calculateLoan(ctx), ctx).find((g) => g.id === 'salary')
+    expect(gate.ok).toBe(false)
+    expect(gate.fix).not.toContain('ผ่อนนานขึ้น')
+    expect(gate.fix).not.toContain('ลดวงเงิน')
+    expect(whyBlocked(ctx)).not.toBe('age')
+  })
+  it('บอกสาเหตุที่แก้ได้จริง: เงินก้อนสูงไป หรือเลือกปิดหนี้ผิดก้อน', () => {
+    const cash = ctxOf(1, { goal: 'cash', wantCash: 3500000 })
+    expect(readBoard(cash)).toMatchObject({ blocked: true, why: 'cash' })
+    const debts = ctxOf(0, { goal: 'lighter' }); debts.debts = debts.debts.map((d) => ({ ...d, close: false }))
+    expect(readBoard(debts)).toMatchObject({ blocked: true, why: 'debts' })
   })
 })

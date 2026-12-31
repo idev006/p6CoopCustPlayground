@@ -1,7 +1,7 @@
 import { nextTick } from 'vue'
 
 // ไปขั้นถัดไป หน้าเลื่อนเข้าจากขวา ย้อนกลับเลื่อนเข้าจากซ้าย ทิศทางช่วยบอกว่าอยู่ตรงไหนของเส้นทาง
-const ORDER = ['home', 'profile', 'play', 'review', 'track', 'queue', 'premium', 'policy', 'case', 'forms']
+const ORDER = ['home', 'quick', 'profile', 'play', 'review', 'track', 'queue', 'premium', 'policy', 'case', 'forms']
 
 /** ใช้ View Transitions ของเบราว์เซอร์ ถ้าไม่มีก็เปลี่ยนหน้าทันที */
 export function slideBetweenPages(router) {

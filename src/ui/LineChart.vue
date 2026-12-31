@@ -10,7 +10,7 @@ const emit = defineEmits(['start', 'stop', 'pick'])
 const box = ref(null)
 const seen = useSeen(box)
 const hover = ref(null)
-const xs = computed(() => props.series[0].points.map((p) => p.x))
+const xs = computed(() => props.series[0].points.map((p) => p.x).filter(Number.isInteger))
 const lo = computed(() => xs.value[0]), hi = computed(() => xs.value[xs.value.length - 1])
 const ticks = computed(() => axisTicks(Math.max(...props.series.flatMap((s) => s.points.map((p) => p.y)))))
 const left = (x) => ((Math.min(hi.value, Math.max(lo.value, x)) - lo.value) / (hi.value - lo.value || 1)) * 100

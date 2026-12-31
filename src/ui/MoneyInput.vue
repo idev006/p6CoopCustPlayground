@@ -12,9 +12,11 @@ let focused = false
 let latest = model.value
 const put = (v) => { latest = v; model.value = v }
 watch(model, (v) => { latest = v; if (!focused) text.value = fmt(v) })
+const whole = () => props.unit === 'งวด' || (props.plain && !props.unit) // งวดและปีไม่มีทศนิยม
 const parse = () => {
   const s = arabicDigits(text.value).replace(/[^\d.]/g, '')
-  return s === '' ? null : Math.round(Number(s) * 100) / 100 || 0
+  if (s === '') return null
+  return whole() ? Math.trunc(Number(s) || 0) : Math.round(Number(s) * 100) / 100 || 0
 }
 // แตะครั้งแรก = พิมพ์ทับค่าเดิม ไม่งั้นเลขเดิมต่อท้าย เช่นแตะหน้า 0 แล้วพิมพ์ 60000 กลายเป็น 600,000 แตะซ้ำเพื่อแก้เฉพาะหลัก
 let fresh = false
@@ -23,7 +25,7 @@ const onClick = (e) => { if (fresh && e.target.selectionStart === e.target.selec
 const onInput = (e) => { fresh = false; text.value = e.target.value; const n = parse(); put(n == null ? null : Math.min(props.max, n)) }
 const onBlur = () => {
   focused = false
-  if (latest != null && latest < props.min) put(props.min)
+  if ((latest ?? 0) < props.min) put(props.min)
   text.value = fmt(latest)
   emit('commit', latest)
 }

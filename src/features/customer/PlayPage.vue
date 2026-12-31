@@ -1,9 +1,11 @@
 <script setup>
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { GOALS } from '../../domain/gates.js'
+import { shorterOption } from '../../domain/insights.js'
 import { useDraft } from '../../stores/draft.js'
-import { baht, payText, pct, termText } from '../../ui/format.js'
+import { earlyText, baht, gateValue, payText, pct, termText } from '../../ui/format.js'
 import { flowOf } from '../../ui/flow.js'
+import { useToast } from '../../ui/useToast.js'
 import CoinFlow from '../../ui/CoinFlow.vue'
 import MeterBoard from '../../ui/MeterBoard.vue'
 import MoveEffect from '../../ui/MoveEffect.vue'
@@ -15,12 +17,18 @@ import StepBar from '../../ui/StepBar.vue'
 import TweenNumber from '../../ui/TweenNumber.vue'
 import CustomerFrame from './CustomerFrame.vue'
 import FreedomRide from './FreedomRide.vue'
+import LoanReceipt from './LoanReceipt.vue'
 import MoneyTrail from './MoneyTrail.vue'
 import PlanCharts from './PlanCharts.vue'
 import PlanControls from './PlanControls.vue'
 import SavedPlans from './SavedPlans.vue'
 const draft = useDraft()
 const r = computed(() => draft.result)
+const { show } = useToast()
+onMounted(() => { const n = draft.fitAge(); if (n) show(`ปรับเป็น ${n} งวด นานสุดตามเกณฑ์อายุ`) })
+// เงินขาดกับเงินไม่พอใช้มีบรรทัดของตัวเองแล้ว
+const failing = computed(() => draft.gates.filter((g) => !g.ok && ['salary', 'age'].includes(g.id)))
+const shorter = computed(() => shorterOption(draft.terms, r.value))
 const tab = ref('terms')
 const tabs = [
   { id: 'terms', label: 'จำนวนงวด', icon: 'bars' }, { id: 'saved', label: 'เทียบแผน', icon: 'bookmark' },
@@ -44,14 +52,19 @@ const all = computed(() => draft.passed === draft.gates.length)
     <section class="bg-[#2b2860] text-white">
       <div class="wrap py-6 grid grid-cols-1 lg:grid-cols-[1.25fr_1fr] gap-6 items-start">
         <div class="lg:sticky lg:top-4 min-w-0">
-          <h1 class="!text-2xl sm:!text-3xl"><span class="whitespace-nowrap">{{ r.stages.length > 1 ? 'เริ่มผ่อนเดือนละ' : 'ผ่อนเดือนละ' }} <TweenNumber :value="r.installment" /></span> <span class="whitespace-nowrap">{{ r.netCash < 0 ? 'แต่เงินยังขาด' : 'เหลือเข้ากระเป๋า' }} <TweenNumber :value="Math.abs(r.netCash)" /></span></h1>
-          <p class="opacity-90 mt-1">กู้ {{ baht(r.amount) }} บาท ผ่อน {{ termText(r.years) }} ดอกเบี้ย {{ +(r.interestRate * 100).toFixed(2) }}% ต่อปี{{ draft.plan.tryRate == null ? '' : ' (อัตราที่ลอง)' }} รวม {{ baht(r.totalInterest) }} บาท</p>
-          <p v-if="r.debtBefore" class="mt-2 num flex flex-wrap items-center gap-x-3 gap-y-1"><span v-if="r.debtChange < 0 && r.netCash >= 0" class="rounded-lg bg-[#72d79c] text-[#06301a] px-3 py-1 text-lg font-semibold">เบาลงเดือนละ <TweenNumber :value="-r.debtChange" /></span><span>จ่ายหนี้ทุกก้อนเดือนละ {{ baht(r.debtAfter) }} บาท จากเดิม {{ baht(r.debtBefore) }}</span></p>
+          <h1 class="!text-2xl sm:!text-3xl"><span class="whitespace-nowrap">{{ r.stages.length > 1 ? 'เริ่มผ่อนเดือนละ' : 'ผ่อนเดือนละ' }} <TweenNumber :value="r.installment" /></span> <span class="whitespace-nowrap">{{ r.netCash < 0 ? 'แต่เงินยังขาด' : 'ได้รับเงิน' }} <TweenNumber :value="Math.abs(r.netCash)" /></span></h1>
+          <p class="opacity-90 mt-1">กู้ {{ baht(r.amount) }} บาท ผ่อน {{ termText(r.years) }} ดอกเบี้ย {{ +(r.interestRate * 100).toFixed(2) }}% ต่อปี{{ draft.plan.tryRate == null ? '' : ' (อัตราที่ลอง)' }}</p>
+          <p class="mt-2 num flex flex-wrap gap-2 sm:text-lg font-semibold"><span v-if="r.debtBefore && r.debtChange < 0 && r.netCash >= 0" class="rounded-lg bg-[#72d79c] text-[#06301a] px-2.5 sm:px-3 py-1">เบาลงเดือนละ <TweenNumber :value="-r.debtChange" /></span><span class="rounded-lg bg-[#ffd98a] text-[#3d2a00] px-2.5 sm:px-3 py-1">ดอกเบี้ยรวม <TweenNumber :value="r.totalInterest" /></span></p>
+          <p v-if="r.debtBefore" class="mt-2 num">จ่ายหนี้ทุกก้อนเดือนละ {{ baht(r.debtAfter) }} บาท จากเดิม {{ baht(r.debtBefore) }}</p>
+          <p class="mt-1 num font-medium" :class="r.pocketLeft > 0 ? '' : 'rounded-lg bg-error text-error-content px-3 py-1 w-fit'">{{ r.pocketLeft > 0 ? `จ่ายครบแล้วเหลือใช้เดือนละ ${baht(r.pocketLeft)} บาท` : `เงินเดือนไม่พอ ขาดเดือนละ ${baht(-r.pocketLeft)} บาท` }}</p>
+          <p v-for="g in failing" :key="g.id" class="mt-1 num font-medium text-[#ffd98a]">ยังไม่ผ่านเกณฑ์: {{ g.label }} (ตอนนี้ {{ gateValue(g) }})</p>
           <p v-if="r.stages.length > 1" class="mt-1 num">แบ่ง {{ r.stages.length }} ช่วง เดือนละ {{ payText(r) }} บาท</p>
-          <p v-if="!r.stageIssue && r.actualMonths < r.months" class="mt-1 num">ค่างวดปัดขึ้นหลักร้อย หนี้จึงหมดก่อนที่งวด {{ r.actualMonths }}</p>
+          <p v-if="earlyText(r)" class="mt-1 num">{{ earlyText(r) }}</p>
           <p v-if="r.stageIssue" class="mt-1 text-[#ffd98a]">ช่วงที่ {{ r.stageIssue.at + 1 }} ยังใช้ไม่ได้ ตัวเลขตอนนี้คิดแบบเท่ากันทุกงวดไปก่อน</p>
           <p v-if="r.premiumNote" class="mt-1 text-[#ffd98a]">เบี้ยประกันยังไม่แน่นอน: {{ r.premiumNote }}</p>
-          <CoinFlow class="mt-2" :flow="flowOf(r)" :total="r.amount" :happy="draft.board.mission.done" />
+          <LoanReceipt class="mt-4" :result="r" />
+          <div v-if="shorter" class="mt-3 rounded-box border border-white/35 p-3 num flex flex-wrap items-center justify-between gap-x-4 gap-y-2"><p>ถ้าผ่อน {{ shorter.years }} ปี จ่ายเพิ่มเดือนละ {{ baht(shorter.more) }}<b class="block font-semibold text-[#ffd98a]">ประหยัดดอกเบี้ยและเบี้ยประกัน {{ baht(shorter.save) }} บาท</b></p><button type="button" class="btn btn-sm !h-11 bg-white text-[#1f1c3a] border-0" @click="pickYears(shorter.years)">ลอง {{ shorter.years }} ปี</button></div>
+          <CoinFlow class="mt-2" labels-only :flow="flowOf(r)" :total="r.amount" :happy="draft.board.mission.done" />
           <button type="button" class="btn btn-accent btn-lg w-full mt-4" @click="toFuture"><Icon name="bars" />ดูวันหมดหนี้และกราฟ</button>
           <MeterBoard class="mt-4" :meters="draft.board.meters" :ok="all" :active="meterOf[draft.plan.goal]" />
         </div>
@@ -83,11 +96,11 @@ const all = computed(() => draft.passed === draft.gates.length)
     </div>
     <StepBar :back="{ to: '/me', label: 'ข้อมูลของฉัน' }">
       <template #top><MoveEffect v-if="draft.move && fresh" :key="moveKey" class="move-in pb-2" :move="draft.move" /></template>
-      <dl class="flex justify-center gap-4 sm:gap-10 leading-tight">
+      <dl class="flex justify-center gap-3 sm:gap-10 leading-tight">
         <div><dt class="text-sm muted">{{ r.stages.length > 1 ? 'ค่างวดสูงสุด' : 'ค่างวด' }}</dt><dd class="font-semibold"><TweenNumber :value="r.peakInstallment" /></dd></div>
-        <div class="hidden sm:block"><dt class="text-sm muted">เข้ากระเป๋า</dt><dd class="font-semibold" :class="{ 'text-error': r.netCash < 0 }"><TweenNumber :value="r.netCash" /></dd></div>
+        <div><dt class="text-sm muted whitespace-nowrap">{{ r.netCash < 0 ? 'เงินขาด' : 'ได้รับเงิน' }}</dt><dd class="font-semibold" :class="{ 'text-error': r.netCash < 0 }"><TweenNumber :value="Math.abs(r.netCash)" /></dd></div>
         <div class="hidden min-[480px]:block"><dt class="text-sm muted">เงินเดือนเหลือ</dt><dd class="font-semibold num">{{ pct(r.slipLeftPct) }}</dd></div>
-        <div><dt class="text-sm muted">ผ่าน</dt><dd class="font-semibold num" :class="all ? 'text-success' : 'text-warning'">{{ draft.passed }}/{{ draft.gates.length }}</dd></div>
+        <div class="hidden" :class="r.peakInstallment >= 1e5 || Math.abs(r.netCash) >= 1e6 ? 'min-[480px]:block' : 'min-[375px]:block'"><dt class="text-sm muted">ผ่าน</dt><dd class="font-semibold num" :class="all ? 'text-success' : 'text-warning'">{{ draft.passed }}/{{ draft.gates.length }}</dd></div>
       </dl>
       <template #next><router-link to="/review" class="btn btn-primary">ตรวจและส่ง<Icon name="next" /></router-link></template>
     </StepBar>

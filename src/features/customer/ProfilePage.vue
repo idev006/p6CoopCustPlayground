@@ -3,7 +3,8 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { yearBE } from '../../domain/dates.js'
 import { GENDERS } from '../../domain/insurance.js'
-import { DEBT_TYPES } from '../../domain/loan.js'
+import { DEBT_TYPES, deductionsOf } from '../../domain/loan.js'
+import { DEDUCTIONS } from '../../domain/memberFile.js'
 import { clock } from '../../container.js'
 import { useDraft } from '../../stores/draft.js'
 import { baht } from '../../ui/format.js'
@@ -29,17 +30,21 @@ const err = (k) => (checked.value ? draft.errors[k] : '')
 const to = (id) => ({ name: 'profile', query: { q: id } })
 const back = computed(() => (editing.value ? { to: to(DONE), label: 'สรุปข้อมูล' } : at.value === 0 || !q.value ? { to: '/', label: 'หน้าแรก' } : { to: to(QUESTIONS[at.value - 1].id), label: 'ข้อก่อนหน้า' }))
 const nextLabel = computed(() => (!q.value ? 'ลองเล่น' : editing.value ? 'เสร็จแล้ว' : q.value.id === 'debt' && !draft.debts.length ? 'ไม่มีหนี้' : 'ถัดไป'))
-const age = computed(() => yearBE(clock.today()) - m.birthYear)
+// เบี้ยและเกณฑ์อายุนับ ณ ปีที่รับเงิน ถ้าข้ามปีต้องบอก ไม่เช่นนั้นจะต่างจากหน้าลองเล่น
+const ageText = computed(() => { const y = yearBE(draft.plan.payoutDate); return `อายุ ${y - m.birthYear} ปี${y === yearBE(clock.today()) ? '' : ` ในปีที่รับเงิน (${y})`}` })
 // ไม่บังคับแก้ เพราะบางคนจ่ายหนี้เกินเงินเดือนจริง แต่ส่วนใหญ่มาจากพิมพ์ศูนย์เกินหรือขาด
 const doubt = computed(() => {
-  const out = draft.debts.reduce((t, d) => t + (d.monthly || 0), 0) + (m.otherDeductions || 0) + (m.monthlyShare || 0)
+  const out = draft.debts.reduce((t, d) => t + (d.monthly || 0), 0) + deductionsOf(m) + (m.monthlyShare || 0)
   return m.salary > 0 && out > m.salary ? `รายจ่ายรวมเดือนละ ${baht(out)} บาท มากกว่าเงินเดือน ${baht(m.salary)} บาท ดูว่าพิมพ์เลขศูนย์เกินหรือขาดไหม` : ''
 })
+const splitDeductions = () => {
+  if (m.deductions) { m.otherDeductions = deductionsOf(m); m.deductions = null } else m.deductions = { tax: null, gpf: null, funeral: null, other: m.otherDeductions || null }
+}
 const debtName = (d) => d.lender || DEBT_TYPES[d.type].label
 const answers = computed(() => ({
   name: [m.name, m.unit, m.memberNo && `เลขสมาชิก ${m.memberNo}`],
-  age: [m.birthYear && `พ.ศ. ${m.birthYear} อายุ ${age.value} ปี`, GENDERS[m.gender]],
-  pay: [m.salary > 0 && `${baht(m.salary)} บาท`, m.otherDeductions > 0 && `หักอื่นในสลิป ${baht(m.otherDeductions)} บาท`],
+  age: [m.birthYear && `พ.ศ. ${m.birthYear} ${ageText.value}`, GENDERS[m.gender]],
+  pay: [m.salary > 0 && `${baht(m.salary)} บาท`, deductionsOf(m) > 0 && `หักอื่นในสลิป ${baht(deductionsOf(m))} บาท`],
   share: [m.shares > 0 ? `หุ้น ${baht(m.shares)} บาท` : 'ยังไม่มีหุ้น', `ส่งเดือนละ ${baht(m.monthlyShare)} บาท`, m.existingInsurance > 0 && `ทุนประกันเดิม ${baht(m.existingInsurance)} บาท`],
   debt: draft.debts.length ? draft.debts.map((d) => `${debtName(d)} เหลือ ${baht(d.balance)} ส่งเดือนละ ${baht(d.monthly)} บาท${d.shareOffset > 0 ? ` มีหุ้นที่นั่น ${baht(d.shareOffset)} บาท` : ''}`) : ['ไม่มีหนี้'],
 }))
@@ -98,7 +103,7 @@ async function next() {
               </div>
             </div>
             <div v-else-if="q?.id === 'age'" class="grid gap-5">
-              <FieldRow label="ปีเกิด (พ.ศ.)" :error="err('birthYear')" :hint="m.birthYear > 2400 ? `อายุ ${age} ปี` : 'เช่น 2525'"><MoneyInput v-model="m.birthYear" plain unit="" :invalid="!!err('birthYear')" /></FieldRow>
+              <FieldRow label="ปีเกิด (พ.ศ.)" :error="err('birthYear')" :hint="m.birthYear > 2400 ? ageText : 'เช่น 2525'"><MoneyInput v-model="m.birthYear" plain unit="" :invalid="!!err('birthYear')" /></FieldRow>
               <fieldset :data-invalid="err('gender') ? '' : undefined">
                 <legend class="font-medium mb-1">เพศ</legend>
                 <div class="grid grid-cols-2 gap-3">
@@ -109,7 +114,13 @@ async function next() {
             </div>
             <div v-else-if="q?.id === 'pay'" class="grid gap-4">
               <FieldRow label="เงินเดือนรวมเงินเพิ่ม" :error="err('salary')" :hint="m.salary > 0 && m.salary < 5000 ? `${baht(m.salary)} บาทต่อเดือน น้อยผิดปกติ ดูว่าพิมพ์เลขศูนย์ขาดไหม` : 'ช่อง “รวมรับทั้งเดือน” ในสลิป'"><MoneyInput v-model="m.salary" :invalid="!!err('salary')" /></FieldRow>
-              <FieldRow label="รายการหักอื่นในสลิป" hint="ภาษี กบข. ฌปก. รวมกัน ไม่นับหนี้และค่าหุ้น"><MoneyInput v-model="m.otherDeductions" /></FieldRow>
+              <FieldRow v-if="!m.deductions" label="รายการหักอื่นในสลิป" hint="ภาษี กบข. ฌปก. รวมกัน ไม่นับหนี้และค่าหุ้น"><MoneyInput v-model="m.otherDeductions" /></FieldRow>
+              <fieldset v-else class="border-2 border-base-300 rounded-box p-4 pt-2"><legend class="px-2 font-medium">รายการหักอื่นในสลิป</legend>
+                <div class="grid sm:grid-cols-2 gap-3"><FieldRow v-for="(label, k) in DEDUCTIONS" :key="k" :label="label"><MoneyInput v-model="m.deductions[k]" /></FieldRow></div>
+                <p class="mt-2 num">รวม <b class="font-semibold">{{ baht(deductionsOf(m)) }}</b> บาท <span class="muted">ไม่นับหนี้และค่าหุ้น</span></p>
+                <p class="text-sm muted">ยอดรวมเดิมอยู่ในช่อง “หักอื่น ๆ” แยกภาษีหรือ กบข. ออกแล้ว ให้ลดช่องนั้นลงด้วย</p>
+              </fieldset>
+              <button type="button" class="btn btn-ghost justify-self-start text-primary -mt-2" @click="splitDeductions">{{ m.deductions ? 'กรอกยอดรวมช่องเดียว' : 'แยกเป็นรายการ ให้เจ้าหน้าที่ตรวจเร็วขึ้น' }}</button>
             </div>
             <div v-else-if="q?.id === 'share'" class="grid gap-4">
               <FieldRow label="หุ้นสะสมตอนนี้" hint="ดูจากใบเสร็จรับเงินของสหกรณ์ ช่องคงเหลือ"><MoneyInput v-model="m.shares" /></FieldRow>

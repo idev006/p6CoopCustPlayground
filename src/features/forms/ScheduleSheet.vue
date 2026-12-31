@@ -7,7 +7,8 @@ const PER_COLUMN = 45
 const rec = computed(() => props.request.record)
 const rows = computed(() => buildSchedule(rec.value.result.amount, stagesOf(rec.value.result), rec.value.input.policy.interestRate, rec.value.result) ?? [])
 const daily = computed(() => rows.value[0]?.days != null) // สัญญาที่บันทึกก่อนเปลี่ยนวิธี ยังพิมพ์ตามที่บันทึกไว้
-const total = computed(() => totalOf(rows.value))
+const opening = computed(() => rec.value.result.openingInterest ?? 0)
+const total = computed(() => totalOf(rows.value, opening.value))
 const pages = computed(() => {
   const out = []
   for (let i = 0; i < rows.value.length; i += PER_COLUMN * 2) out.push([rows.value.slice(i, i + PER_COLUMN), rows.value.slice(i + PER_COLUMN, i + PER_COLUMN * 2)])
@@ -19,6 +20,7 @@ const pages = computed(() => {
     <p class="text-right">สัญญาเงินกู้ เลขที่ <b>{{ rec.contractNo }}</b></p>
     <h2>ตารางผ่อนชำระ</h2>
     <p class="text-center">{{ rec.input.member.name }} · กู้ {{ satang(rec.result.amount) }} บาท ดอกเบี้ย {{ +(rec.input.policy.interestRate * 100).toFixed(2) }}% ต่อปี · {{ daily ? 'คิดรายวัน · ' : '' }}ค่างวด {{ stagesOf(rec.result).map((s, i, a) => (a.length > 1 ? `งวดที่ ${s.from}–${s.to} ` : '') + satang(s.amount)).join(', ') }} บาท</p>
+    <p v-if="opening && !p" class="text-center">ดอกเบี้ยช่วงแรก {{ rec.result.openingDays }} วัน เก็บแยกวันที่ {{ thaiDate(installmentDate(rec.input.plan.payoutDate, 0)) }} จำนวน {{ satang(opening) }} บาท (รวมอยู่ในยอดรวมท้ายหน้า)</p>
     <div class="grid grid-cols-2 gap-3 mt-3 items-start text-[10px] leading-[1.25]">
       <table v-for="(list, c) in columns.filter((x) => x.length)" :key="c" class="grid-table [&_:is(th,td)]:!py-[2px] [&_:is(th,td)]:!px-[3px]">
         <thead><tr><th>งวด</th><th>วันที่หัก</th><th v-if="daily">วัน</th><th>ค่างวด</th><th>ดอกเบี้ย</th><th>เงินต้น</th><th>คงเหลือ</th></tr></thead>

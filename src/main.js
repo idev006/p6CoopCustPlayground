@@ -13,6 +13,6 @@ const app = createApp(App).use(createPinia())
 useSession()
 guardRanges()
 // โหลดข้อมูลก่อนเปิด router เพื่อให้ guard ตัดสินจากสถานะจริง
-Promise.all([usePolicy().load(), useDraft().load(), useRequests().load()]).then(() => {
+Promise.allSettled([usePolicy().load(), useDraft().load(), useRequests().load()]).then(() => {
   app.use(createAppRouter()).mount('#app')
 })

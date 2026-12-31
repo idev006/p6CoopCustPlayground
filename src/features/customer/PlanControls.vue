@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { calculateLoan } from '../../domain/loan.js'
 import { fixedLast, monthsOf } from '../../domain/repayment.js'
+import { isTooOld } from '../../domain/gates.js'
 import { maxYearsFor } from '../../domain/solver.js'
 import { useDraft } from '../../stores/draft.js'
 import { usePolicy } from '../../stores/policy.js'
@@ -49,8 +50,8 @@ function fit() {
         <div class="w-36"><MoneyInput id="months" v-model="months" unit="งวด" plain :disabled="derived" :min="minMonths" :max="maxMonths" /></div>
       </div>
       <input v-model.number="months" type="range" :min="minMonths" :max="Math.max(maxMonths, months)" step="12" :disabled="derived" class="range range-primary w-full mt-3" aria-label="เลื่อนปรับจำนวนงวด ทีละ 1 ปี" />
-      <div class="flex justify-between text-sm muted num"><span>{{ minMonths }}</span><span>{{ termText(draft.plan.years) }} จบอายุ {{ draft.result.endAge }}</span><span>{{ maxMonths }}</span></div>
-      <p v-if="!derived && maxMonths < policy.maxYears * 12" class="text-sm muted mt-1">อายุของคุณผ่อนได้ไม่เกิน {{ maxMonths }} งวด</p>
+      <div class="flex justify-between text-sm muted num"><span>{{ minMonths }}</span><span>{{ termText(draft.plan.years) }} จบอายุ {{ draft.result.endAge }}</span><span>{{ Math.max(maxMonths, months) }}</span></div>
+      <p v-if="!derived && maxMonths < policy.maxYears * 12" class="text-sm muted mt-1">{{ isTooOld(draft.result.age, policy) ? `อายุ ${draft.result.age} ปี เกินเกณฑ์แม้ผ่อนสั้นที่สุด ให้ปรึกษาเจ้าหน้าที่` : `อายุของคุณผ่อนได้ไม่เกิน ${maxMonths} งวด` }}</p>
       <p v-if="derived" class="text-sm mt-1">ระบบคิดจำนวนงวดให้ จากยอดช่วงสุดท้ายที่คุณกำหนด</p>
     </div>
     <RateAndPremium />

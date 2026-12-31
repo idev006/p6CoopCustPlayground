@@ -36,7 +36,8 @@ const lines = computed(() => [
       </div>
       <p class="mt-2 num">ดอกเบี้ยรวมตลอดสัญญา <b class="font-semibold"><TweenNumber :value="r.totalInterest" /></b> บาท</p>
       <p class="text-sm muted num">คิดรายวันแบบลดต้นลดดอก เงินต้นคงเหลือ × อัตรา × จำนวนวัน ÷ {{ r.dayBasis }}</p>
-      <p v-if="r.lastPayment > r.stages.at(-1).amount" class="text-sm num">งวดสุดท้ายจ่าย {{ satang(r.lastPayment) }} บาท มากกว่าปกติ เพราะดอกเบี้ยงวดแรกนับตั้งแต่วันรับเงิน</p>
+      <p v-if="r.lastPayment > r.stages.at(-1).amount" class="text-sm num">งวดสุดท้ายจ่าย {{ satang(r.lastPayment) }} บาท มากกว่าปกติ เพราะ{{ r.firstInterest === 'separate' ? 'ดอกเบี้ยคิดตามจำนวนวันจริง' : 'ดอกเบี้ยงวดแรกนับตั้งแต่วันรับเงิน' }}</p>
+      <p v-if="r.openingInterest" class="text-sm num">รวมดอกเบี้ยช่วงแรก {{ r.openingDays }} วัน {{ satang(r.openingInterest) }} บาท ที่เก็บแยกตอนสิ้นเดือนที่รับเงิน</p>
       <p v-if="draft.plan.tryRate == null" class="text-sm muted num">{{ coop }}% คืออัตราที่สหกรณ์ตั้งไว้ ลองอัตราอื่นได้</p>
       <p v-else class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 num"><span>กำลังลองอัตราอื่น สหกรณ์ตั้งไว้ {{ coop }}%</span><button type="button" class="btn btn-soft btn-sm" @click="draft.plan.tryRate = null">กลับเป็น {{ coop }}%</button></p>
     </div>

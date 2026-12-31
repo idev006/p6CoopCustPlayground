@@ -3,13 +3,13 @@ import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useRequests } from './stores/requests.js'
 import { useSession } from './stores/session.js'
-import { useToast } from './ui/useToast.js'
+import { toastDocks } from './ui/useToast.js'
+import ToastLine from './ui/ToastLine.vue'
 import Icon from './ui/Icon.vue'
 const route = useRoute()
 const router = useRouter()
 const session = useSession()
 const requests = useRequests()
-const { toast } = useToast()
 const area = computed(() => route.meta.role ?? 'customer')
 const views = computed(() => [{ role: 'customer', label: 'ลูกค้า', icon: 'user' }, { role: 'staff', label: 'เจ้าหน้าที่', icon: 'badge' }].map((v) => ({ ...v, on: area.value === v.role })))
 const staffTabs = computed(() => [
@@ -40,8 +40,6 @@ function switchTo(role) { if (role !== area.value) router.push(role === 'staff' 
     </header>
     <main class="flex-1 flex flex-col"><router-view :key="route.name + (route.params.id ?? '')" /></main>
     <footer class="no-print wrap py-5 text-sm muted">ต้นแบบสำหรับทดลอง ข้อมูลเก็บในเบราว์เซอร์นี้เท่านั้น ตัวเลขเป็นการประมาณ ไม่ใช่การอนุมัติเงินกู้</footer>
-    <div class="no-print toast toast-center z-50 mb-20 w-full max-w-md px-4" role="status" aria-live="polite">
-      <div v-if="toast" class="alert whitespace-normal" :class="toast.tone === 'error' ? 'alert-error' : 'alert-success'">{{ toast.text }}</div>
-    </div>
+    <ToastLine v-if="!toastDocks" class="fixed inset-x-0 bottom-6 z-50" />
   </div>
 </template>

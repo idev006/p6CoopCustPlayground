@@ -1,3 +1,4 @@
+import { yearBE } from '../domain/dates.js'
 // คำถามในหน้า "ข้อมูลของฉัน" เรียงจากง่ายไปยาก หนึ่งหน้าถามเรื่องเดียว
 // keys = ช่องบังคับของกลุ่มนั้น ตรงกับชื่อใน draft.errors
 export const QUESTIONS = [
@@ -19,4 +20,15 @@ export function questionFor(wanted, answered, errors) {
   if (at >= 0 && at <= answered) return wanted
   const bad = QUESTIONS.slice(0, answered).find((q) => errorsOf(q, errors).length)
   return bad?.id ?? QUESTIONS[answered]?.id ?? DONE
+}
+
+/** บอกสาเหตุจริงที่ปีเกิดใช้ไม่ได้ ว่าง = ใช้ได้ */
+export function birthYearError(birthYear, today, policy) {
+  if (birthYear && !Number.isInteger(Number(birthYear))) return 'กรอกปีเกิดเป็นปีเต็ม เช่น 2525'
+  const now = yearBE(today), age = now - Number(birthYear || 0)
+  if (age >= 18 && age <= policy.maxEndAge) return ''
+  const be = Number(birthYear) + 543
+  if (now - be >= 18 && now - be <= policy.maxEndAge) return `กรอกเป็น พ.ศ. ค.ศ. ${birthYear} คือ พ.ศ. ${be}`
+  if (age > policy.maxEndAge && age <= 110) return `อายุ ${age} ปี เกินเกณฑ์ ${policy.maxEndAge} ปี ให้ปรึกษาเจ้าหน้าที่`
+  return age >= 0 && age < 18 ? 'อายุต้อง 18 ปีขึ้นไป' : 'กรอกปีเกิดเป็น พ.ศ. เช่น 2525'
 }

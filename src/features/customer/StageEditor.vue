@@ -5,7 +5,8 @@ import { MAX_STAGES, fixedLast, monthsOf, roundPay, splitLastStage } from '../..
 import { maxYearsFor } from '../../domain/solver.js'
 import { clone } from '../../domain/clone.js'
 import { useDraft } from '../../stores/draft.js'
-import { baht } from '../../ui/format.js'
+import { baht, stagesOf } from '../../ui/format.js'
+import StageTable from '../../ui/StageTable.vue'
 import MoneyInput from '../../ui/MoneyInput.vue'
 const draft = useDraft()
 const r = computed(() => draft.result)
@@ -20,14 +21,17 @@ const round = (n) => (n ? roundPay(n, draft.input.policy) : n)
 const lastIssue = computed(() => own.value && issue.value?.at === steps.value.length)
 const term = computed(() => draft.gates.find((g) => g.id === 'age'))
 const last = computed(() => r.value.stages[r.value.stages.length - 1])
+const lastShown = computed(() => stagesOf(r.value).at(-1))
 const top = computed(() => Math.max(...r.value.stages.map((s) => s.amount)))
 const fromOf = (i) => steps.value.slice(0, i).reduce((t, s) => t + (s.months || 0), 1)
 const add = () => { draft.plan.steps = splitLastStage(r.value.stages, steps.value, r.value.amount, { ...draft.input.policy, interestRate: r.value.interestRate }) }
 // สลับไปดูแบบเท่ากันแล้วกลับมา ช่วงที่ตั้งไว้ต้องยังอยู่
 const kept = ref(null)
-const clear = () => { draft.plan.steps = []; draft.plan.lastAmount = null }
+// คงยอดช่วงสุดท้ายทำให้จำนวนงวดเปลี่ยนตาม เลิกแบ่งช่วงต้องได้งวดที่เคยเลือกและไม่เกินเกณฑ์อายุ
+const chosenYears = ref(null)
+const clear = () => { if (own.value) draft.plan.years = Math.min(chosenYears.value ?? draft.plan.years, maxYearsFor(draft.input)); draft.plan.steps = []; draft.plan.lastAmount = null }
 const level = () => { if (split.value) kept.value = clone({ steps: steps.value, lastAmount: draft.plan.lastAmount }); clear() }
-const open = () => { if (split.value) return; kept.value ? Object.assign(draft.plan, clone(kept.value)) : add() }
+const open = () => { if (split.value) return; chosenYears.value = draft.plan.years; kept.value ? Object.assign(draft.plan, clone(kept.value)) : add() }
 const remove = (i) => { if (steps.value.length > 1) draft.plan.steps = steps.value.filter((_, k) => k !== i); else { kept.value = null; clear() } }
 // ยอดที่ตั้งไว้อาจผ่อนยาวเกินเกณฑ์ กลับมาเลือกจำนวนงวดเองต้องได้เลขที่ใช้ได้
 const limit = computed(() => Math.min(total.value, maxYearsFor(draft.input) * 12))
@@ -55,20 +59,21 @@ const byTerm = () => { const n = limit.value; draft.plan.lastAmount = null; draf
           <p v-if="issue?.at === i" role="alert" class="text-sm text-error mt-1">{{ issue.text }}</p>
         </li>
         <li class="rounded-lg border-2 border-dashed p-3" :class="lastIssue ? 'border-error' : 'border-base-300'">
-          <p class="font-medium num">ช่วงสุดท้าย <span v-if="!issue" class="muted font-normal">งวดที่ {{ last.from }}–{{ last.to }}</span></p>
+          <p class="font-medium num">ช่วงสุดท้าย <span v-if="!issue" class="muted font-normal">งวดที่ {{ lastShown.from }}–{{ lastShown.to }}</span></p>
           <div role="radiogroup" aria-label="ช่วงสุดท้ายคิดจากอะไร" class="grid gap-1 mt-2">
             <label class="flex items-center gap-2.5 min-h-10 cursor-pointer"><input type="radio" name="last-stage" class="radio radio-primary radio-sm" :checked="!own" @change="byTerm" />ให้หมดใน {{ limit }} งวด ระบบคิดค่างวด</label>
-            <label class="flex items-center gap-2.5 min-h-10 cursor-pointer"><input type="radio" name="last-stage" class="radio radio-primary radio-sm" :checked="own" @change="draft.plan.lastAmount = last.amount" />คงยอดที่ฉันกำหนด ระบบคิดจำนวนงวด</label>
+            <label class="flex items-center gap-2.5 min-h-10 cursor-pointer"><input type="radio" name="last-stage" class="radio radio-primary radio-sm" :checked="own" @change="chosenYears = draft.plan.years; draft.plan.lastAmount = last.amount" />คงยอดที่ฉันกำหนด ระบบคิดจำนวนงวด</label>
           </div>
           <label v-if="own" class="block mt-2"><span class="block text-sm">คงยอดชำระในงวดที่เหลือ</span><MoneyInput v-model="lastAmount" @commit="lastAmount = round($event)" :max="draft.plan.amount || 1e9" :invalid="lastIssue" /></label>
           <p v-if="lastIssue" role="alert" class="text-sm text-error mt-1">{{ issue.text }}</p>
           <p v-else-if="issue" class="muted mt-2">แก้ช่วงที่เป็นสีแดงก่อน แล้วระบบจะคิดให้</p>
           <p v-else-if="own" class="num mt-2">ผ่อนช่วงนี้ <b class="font-semibold">{{ last.months }}</b> งวด หมดหนี้งวดที่ <b class="font-semibold">{{ last.to }}</b><span class="block text-sm muted">งวดสุดท้ายจ่าย {{ baht(r.lastPayment) }} บาท</span></p>
-          <p v-else class="num mt-2">คงยอดชำระ <b class="font-semibold">{{ baht(last.amount) }}</b> บาท เป็นเวลา <b class="font-semibold">{{ last.months }}</b> งวด</p>
+          <p v-else class="num mt-2">คงยอดชำระ <b class="font-semibold">{{ baht(last.amount) }}</b> บาท เป็นเวลา <b class="font-semibold">{{ lastShown.months }}</b> งวด</p>
           <p v-if="own && !issue && !term.ok" role="alert" class="text-sm text-error mt-1">ไม่เข้าเกณฑ์: {{ term.label }} ลอง{{ term.fix }}</p>
         </li>
       </ol>
       <button v-if="r.stages.length < MAX_STAGES && !issue && last.months > 1" type="button" class="btn btn-soft btn-primary mt-3" @click="add">เพิ่มช่วง</button>
+      <StageTable :result="r" title="สรุปแต่ละช่วง" class="mt-4" />
       <p class="text-sm muted mt-2">ค่างวดปัดขึ้นให้เต็มหลัก {{ baht(draft.input.policy.roundStep) }} บาท เกณฑ์เงินเดือนตรวจจากช่วงที่จ่ายมากที่สุด</p>
     </div>
   </section>

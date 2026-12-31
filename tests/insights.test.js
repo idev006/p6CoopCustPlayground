@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { allowedYears, axisTicks, yearsForPayment, salaryPicture, termTradeOff, valueAt, yearlySplit } from '../src/domain/insights.js'
+import { allowedYears, axisTicks, yearsForPayment, salaryPicture, termTradeOff, valueAt, yearlySplit, shorterOption } from '../src/domain/insights.js'
 import { calculateLoan } from '../src/domain/loan.js'
 import { DEFAULT_POLICY } from '../src/domain/policy.js'
 
@@ -35,5 +35,28 @@ describe('กราฟ', () => {
     const pts = [{ x: 2, y: 100 }, { x: 4, y: 200 }]
     expect([1, 2, 3, 4, 9].map((x) => valueAt(pts, x))).toEqual([100, 100, 150, 200, 200])
     expect(termTradeOff([{ years: 2, installment: 5, totalInterest: 1.1, premium: 2.2 }]).cost).toEqual([{ x: 2, y: 3.3 }])
+  })
+})
+
+describe('ทางเลือกที่ผ่อนสั้นลง', () => {
+  const t = (years, installment, totalInterest, ok = true) => ({ years, installment, totalInterest, ok })
+  const r = { years: 15, installment: 100, totalInterest: 900, stages: [{}], stageIssue: null }
+  it('เลือกปีที่ใกล้ 5 ปีก่อน และผ่านเกณฑ์เท่านั้น', () => {
+    expect(shorterOption([t(9, 160, 500), t(10, 150, 600, false), t(14, 105, 850), t(16, 90, 950)], r)).toEqual({ years: 9, more: 60, save: 400 })
+  })
+  it('ไม่เสนอปีที่ทำให้จ่ายหนี้หนักกว่าเดิม ถ้าแผนตอนนี้เบากว่าเดิม', () => {
+    const terms = [{ ...t(10, 150, 600), debtChange: 20 }, { ...t(12, 120, 700), debtChange: -5 }]
+    expect(shorterOption(terms, { ...r, debtChange: -30 }).years).toBe(12)
+    expect(shorterOption(terms, { ...r, debtChange: 5 }).years).toBe(10)
+  })
+  it('กราฟใช้ค่าจริงของแผนที่ไม่ลงปีเต็ม', () => {
+    const terms = [t(8, 6500, 90), t(9, 6000, 100)], plan = { years: 100 / 12, installment: 6400, totalInterest: 95, premium: 0, stages: [{}], stageIssue: null }
+    const g = termTradeOff(terms.map((x) => ({ ...x, premium: 0 })), plan)
+    expect(valueAt(g.monthly, 100 / 12)).toBe(6400)
+    expect(valueAt(g.cost, 100 / 12)).toBe(95)
+  })
+  it('ไม่มีปีที่สั้นกว่า หรือแบ่งช่วงอยู่ ไม่เสนอ', () => {
+    expect(shorterOption([t(15, 100, 900), t(16, 90, 950)], r)).toBeNull()
+    expect(shorterOption([t(10, 150, 600)], { ...r, stages: [{}, {}] })).toBeNull()
   })
 })

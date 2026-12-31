@@ -1,5 +1,7 @@
 import { ref } from 'vue'
 const toast = ref(null)
+/** จำนวนแถบล่างที่แสดงข้อความให้แล้ว ถ้ามี App ไม่ต้องแสดงซ้ำ */
+export const toastDocks = ref(0)
 let t
 export function useToast() {
   const show = (text, tone = 'success') => { toast.value = { text, tone }; clearTimeout(t); t = setTimeout(() => { toast.value = null }, 4000) }

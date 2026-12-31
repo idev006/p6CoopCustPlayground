@@ -3,9 +3,9 @@ import { yearBE } from './dates.js'
 import { buildSchedule, installmentDate } from './schedule.js'
 
 /** points[n] = สถานะหลังจ่ายงวดที่ n (0 = วันรับเงิน) marks = จุดน่าจดจำระหว่างทาง */
-export function buildTimeline({ amount, stages, interestRate, payoutDate, dayBasis, birthYear }) {
+export function buildTimeline({ amount, stages, interestRate, payoutDate, dayBasis, firstInterest, birthYear }) {
   if (!payoutDate) return null
-  const rows = buildSchedule(amount, stages, interestRate, { payoutDate, dayBasis })
+  const rows = buildSchedule(amount, stages, interestRate, { payoutDate, dayBasis, firstInterest })
   if (!rows?.length) return null
   const at = (no, balance) => {
     const date = no ? installmentDate(payoutDate, no) : payoutDate

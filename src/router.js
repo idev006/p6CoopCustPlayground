@@ -6,6 +6,7 @@ import { useRequests } from './stores/requests.js'
 import { useSession } from './stores/session.js'
 import HomePage from './features/home/HomePage.vue'
 import ProfilePage from './features/customer/ProfilePage.vue'
+import QuickPage from './features/customer/QuickPage.vue'
 import PlayPage from './features/customer/PlayPage.vue'
 import ReviewPage from './features/customer/ReviewPage.vue'
 import TrackPage from './features/customer/TrackPage.vue'
@@ -24,6 +25,7 @@ export function createAppRouter() {
     scrollBehavior: (to, from, saved) => saved ?? { top: 0 },
     routes: [
       { path: '/', name: 'home', component: HomePage },
+      { path: '/quick', name: 'quick', component: QuickPage, meta: customer },
       { path: '/me', name: 'profile', component: ProfilePage, meta: { ...customer, needs: 'started' } },
       { path: '/play', name: 'play', component: PlayPage, meta: { ...customer, needs: 'ready' } },
       { path: '/review', name: 'review', component: ReviewPage, meta: { ...customer, needs: 'ready' } },

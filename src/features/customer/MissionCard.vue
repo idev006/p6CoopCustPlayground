@@ -13,7 +13,13 @@ const allPass = computed(() => draft.passed === draft.gates.length)
 const hinting = ref(false)
 watch(goal, () => { hinting.value = false })
 const status = computed(() => {
-  if (draft.board.blocked) return 'หนี้ชุดนี้ยังไม่มีแผนที่ผ่านทุกข้อ ลองเลือกปิดหนี้ต่างไปจากนี้ หรือลดเงินก้อนที่ต้องการ'
+  if (draft.board.blocked) return {
+    age: `อายุ ${draft.result.age} ปี เกินเกณฑ์แม้ผ่อนสั้นที่สุด ให้ปรึกษาเจ้าหน้าที่`,
+    cash: 'ยังไม่มีแผนที่ได้เงินก้อนเท่านี้และผ่านทุกข้อ ลองลดเงินก้อนที่ต้องการ',
+    debts: 'หนี้ชุดนี้ยังไม่มีแผนที่ผ่านทุกข้อ ลองเลือกปิดหนี้ต่างไปจากนี้',
+    goal: 'ภารกิจนี้ยังไม่มีแผนที่ผ่านทุกข้อ ลองเลือก “จ่ายรวมน้อยที่สุด”',
+    none: 'ลองหลายแบบแล้วยังไม่พบแผนที่ผ่านทุกข้อ ให้ปรึกษาเจ้าหน้าที่ หรือดูว่ากรอกเงินเดือนและหนี้ถูกไหม',
+  }[draft.board.why]
   if (m.value.done) return { lighter: 'สำเร็จ ผ่อนเบากว่านี้ไม่ได้แล้ว', cheap: 'สำเร็จ จ่ายรวมน้อยกว่านี้ไม่ได้แล้ว', cash: 'สำเร็จ ได้เงินครบโดยไม่กู้เกิน' }[goal.value]
   if (!allPass.value) return `ผ่านแล้ว ${draft.passed} จาก ${draft.gates.length} ข้อ ทำให้ครบก่อนนะ`
   const gap = baht(m.value.gap)

@@ -2,25 +2,28 @@
 // "ใบคำนวณเงินกู้" เรียงหัวข้อ 1-7 ตามแบบฟอร์มใน Excel
 import { computed } from 'vue'
 import { DEBT_TYPES } from '../../domain/loan.js'
-import { peakOf, satang, stagesOf, thaiDate } from '../../ui/format.js'
+import { openingText, peakOf, satang, stagesOf, thaiDate } from '../../ui/format.js'
 const props = defineProps({ request: Object })
 const rec = computed(() => props.request.record)
 const m = computed(() => rec.value.input.member)
 const r = computed(() => rec.value.result)
 const all = computed(() => [...r.value.closing, ...r.value.staying])
 const pad = (list, n) => [...list, ...Array(Math.max(0, n - list.length)).fill(null)]
-const coop = computed(() => pad(all.value.filter((d) => d.type !== 'institution'), 3))
-const inst = computed(() => pad(all.value.filter((d) => d.type === 'institution'), 4))
+// หนี้ที่ไม่ปิดไม่มีดอกเบี้ยถึงวันปิดและไม่หักหุ้น
+const coop = computed(() => pad(all.value.filter((d) => d.type !== 'institution').map((d) => (d.close ? d : { ...d, interest: 0, offset: 0, total: d.principal })), 3))
+const inst = computed(() => pad(all.value.filter((d) => d.type === 'institution'), Math.max(1, 7 - coop.value.length)))
 const nameOf = (d) => (d ? `${d.lender || DEBT_TYPES[d.type].label}${d.close ? '' : ' (ไม่ปิด)'}` : '\u00a0')
 const total = (list, k) => satang(list.filter(Boolean).reduce((t, d) => t + (d[k] || 0), 0))
 const split = computed(() => stagesOf(r.value).length > 1)
+// รายการมากกว่าปกติ ย่อระยะให้ยังอยู่ในหน้าเดียว
+const tight = computed(() => coop.value.length + inst.value.length > 8 || stagesOf(r.value).length > 3)
 const slip = computed(() => [
   ['เงินเดือน + เงินเพิ่ม', r.value.salary], [`รวมส่งหนี้/เดือน ให้ สอ.ภ.6${split.value ? ' (ช่วงสูงสุด)' : ''}`, peakOf(r.value)], ['ส่งหุ้น/เดือน', r.value.monthlyShare],
   ['หนี้อื่นที่ยังตัดผ่านสลิป', r.value.slipDebtLeft], ['หักอื่น ๆ ในสลิป', r.value.otherDeductions],
 ])
 </script>
 <template>
-  <article class="sheet">
+  <article class="sheet" :class="{ 'sheet-tight': tight }">
     <p class="text-right">สัญญาเงินกู้ เลขที่ <b>{{ rec.contractNo }}</b></p>
     <h2>ใบคำนวณเงินกู้</h2>
     <p class="text-center">สหกรณ์ออมทรัพย์ตำรวจภูธรภาค 6 จำกัด</p>
@@ -34,7 +37,7 @@ const slip = computed(() => [
       <div>
         <h3>4. หนี้สหกรณ์</h3>
         <table class="grid-table text-[11.5px] [&_:is(th,td)]:!px-1"><thead><tr><th>ภาระหนี้เดิม</th><th>วงเงินกู้</th><th>คงเหลือ</th><th>หุ้น/ดอกเบี้ย</th><th>ส่งต่อเดือน</th></tr></thead>
-          <tbody><tr v-for="(d, i) in coop" :key="i"><td>{{ nameOf(d) }}</td><td class="r">{{ d?.limit ? satang(d.limit) : '' }}</td><td class="r">{{ d ? satang(d.principal) : '' }}</td><td class="r">{{ d ? (d.own ? `+${satang(d.interest)}` : d.offset ? `−${satang(d.offset)}` : '') : '' }}</td><td class="r">{{ d ? satang(d.monthly) : '' }}</td></tr></tbody>
+          <tbody><tr v-for="(d, i) in coop" :key="i"><td>{{ nameOf(d) }}</td><td class="r">{{ d?.limit ? satang(d.limit) : '' }}</td><td class="r">{{ d ? satang(d.principal) : '' }}</td><td class="r">{{ d ? (d.own && d.close ? `+${satang(d.interest)}` : d.offset ? `−${satang(d.offset)}` : '') : '' }}</td><td class="r">{{ d ? satang(d.monthly) : '' }}</td></tr></tbody>
           <tfoot><tr><th>รวมสุทธิ</th><th class="r" colspan="3">{{ total(coop, 'total') }}</th><th class="r">{{ total(coop, 'monthly') }}</th></tr></tfoot></table>
         <h3>5. ภาระหนี้สินอื่น</h3>
         <table class="grid-table"><thead><tr><th>หนี้สถาบันการเงิน</th><th>คงเหลือ</th><th>ส่งต่อเดือน</th></tr></thead>
@@ -49,7 +52,7 @@ const slip = computed(() => [
       <div>
         <h3>ยอดขอกู้</h3>
         <table class="grid-table"><tbody>
-          <tr><td>ยอดขอกู้</td><td class="r"><b>{{ satang(r.amount) }}</b></td></tr><tr><td>จำนวนงวด</td><td class="r">{{ r.months }}</td></tr>
+          <tr><td>ยอดขอกู้</td><td class="r"><b>{{ satang(r.amount) }}</b></td></tr><tr><td>จำนวนงวด</td><td class="r">{{ r.months }}<template v-if="r.actualMonths < r.months"> (หมดงวดที่ {{ r.actualMonths }})</template></td></tr>
           <tr v-if="!split"><td>ค่างวด</td><td class="r"><b>{{ satang(r.installment) }}</b></td></tr><tr v-else><td colspan="2" class="text-[11px] leading-[1.25]"><span v-for="s in stagesOf(r)" :key="s.from" class="flex justify-between"><span>ค่างวด งวดที่ {{ s.from }}–{{ s.to }}</span><b>{{ satang(s.amount) }}</b></span></td></tr><tr><td>ถึงอายุ</td><td class="r">{{ r.endAge }}</td></tr></tbody></table>
         <h3>ผู้ค้ำประกัน</h3>
         <p class="fill">1. {{ m.guarantor1 }}</p><p class="fill mt-1">2. {{ m.guarantor2 }}</p>
@@ -73,7 +76,8 @@ const slip = computed(() => [
         <tr><td>หัก เบี้ยประกัน</td><td class="r">{{ satang(r.premium) }}</td></tr><tr><td>หัก ปิดหนี้</td><td class="r">{{ total(r.closing, 'total') }}</td></tr>
         <tr><th>เหลือจ่ายสมาชิก</th><th class="r">{{ satang(r.netCash) }}</th></tr></tbody></table>
     </div>
-    <div class="grid grid-cols-2 gap-10 text-center" :class="split ? 'mt-3' : 'mt-9'">
+    <p v-if="openingText(r)" class="mt-1">{{ openingText(r) }}</p>
+    <div class="grid grid-cols-2 gap-10 text-center" :class="split ? 'mt-3' : openingText(r) ? 'mt-5' : 'mt-9'">
       <div>ลงชื่อ ........................................ ผู้กู้<p class="mt-1">({{ m.name }})</p></div>
       <div>ลงชื่อ ........................................ ผู้ตรวจสอบ<p class="mt-1">({{ rec.by }})</p></div>
     </div>

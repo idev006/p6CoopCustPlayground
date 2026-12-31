@@ -6,7 +6,7 @@ const draft = useDraft()
 const rows = [
   ['วงเงินกู้', (r) => baht(r.amount)], ['ผ่อน', (r) => termText(r.years)], ['ค่างวดต่อเดือน', payText],
   ['ปิดหนี้', (r) => (r.closing.length ? `${r.closing.length} ก้อน` : 'ไม่ปิด')], ['จ่ายหนี้ทุกก้อนต่อเดือน', (r) => baht(r.debtAfter)],
-  ['เข้ากระเป๋า', (r) => baht(r.netCash)], ['เงินเดือนเหลือในสลิป', (r) => pct(r.slipLeftPct)], ['เหลือใช้จริงต่อเดือน', (r) => baht(r.pocketLeft)],
+  ['คุณได้รับเงิน', (r) => baht(r.netCash)], ['ซื้อหุ้นเพิ่ม', (r) => baht(r.sharesToBuy)], ['เงินเดือนเหลือในสลิป', (r) => pct(r.slipLeftPct)], ['เหลือใช้จริงต่อเดือน', (r) => baht(r.pocketLeft)],
   ['ดอกเบี้ยเงินกู้นี้', (r) => baht(r.totalInterest)], ['เบี้ยประกัน', (r) => baht(r.premium)],
 ]
 const keep = useKeepPlan()
@@ -23,7 +23,7 @@ defineExpose({ keep })
         <thead class="text-base-content"><tr><th class="sticky left-0 bg-base-100"></th><th class="text-right">ตอนนี้</th><th v-for="s in draft.savedResults" :key="s.label" class="text-right">แผน {{ s.label }}</th></tr></thead>
         <tbody>
           <tr v-for="[label, get] in rows" :key="label"><th class="font-normal sticky left-0 bg-base-100 max-w-32 sm:max-w-none">{{ label }}</th><td class="text-right font-semibold">{{ get(draft.result) }}</td><td v-for="s in draft.savedResults" :key="s.label" class="text-right">{{ get(s.result) }}</td></tr>
-          <tr><th class="font-normal sticky left-0 bg-base-100">ผ่านเป้า</th><td class="text-right font-semibold">{{ draft.passed }}/{{ draft.gates.length }}</td><td v-for="s in draft.savedResults" :key="s.label" class="text-right">{{ s.passed }}/{{ s.stageIssue ? 5 : 4 }}</td></tr>
+          <tr><th class="font-normal sticky left-0 bg-base-100">ผ่านเป้า</th><td class="text-right font-semibold">{{ draft.passed }}/{{ draft.gates.length }}</td><td v-for="s in draft.savedResults" :key="s.label" class="text-right">{{ s.passed }}/{{ s.gateCount }}</td></tr>
           <tr><td></td><td></td><td v-for="s in draft.savedResults" :key="s.label" class="text-right whitespace-nowrap">
             <button type="button" class="btn btn-sm btn-soft btn-primary" @click="draft.usePlan(s)">ใช้แผนนี้</button>
             <button type="button" class="btn btn-sm btn-ghost" :aria-label="`ลบแผน ${s.label}`" @click="draft.dropPlan(s.label)">ลบ</button>

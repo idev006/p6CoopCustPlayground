@@ -3,17 +3,20 @@ import { clock } from '../../container.js'
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { buildChecklist, isPhone, missingItems } from '../../domain/verification.js'
+import { inputProblems } from '../../application/inputProblems.js'
 import { useDraft } from '../../stores/draft.js'
 import { useRequests } from '../../stores/requests.js'
-import { baht, termText, thaiDate } from '../../ui/format.js'
+import { baht, earlyText, lastPayText, termText, thaiDate } from '../../ui/format.js'
 import { useToast } from '../../ui/useToast.js'
+import DateInput from '../../ui/DateInput.vue'
 import FieldRow from '../../ui/FieldRow.vue'
 import Icon from '../../ui/Icon.vue'
 import StepBar from '../../ui/StepBar.vue'
 import GateList from '../../ui/GateList.vue'
 import CustomerFrame from './CustomerFrame.vue'
-import StageList from '../../ui/StageList.vue'
+import StageTable from '../../ui/StageTable.vue'
 import DocumentList from './DocumentList.vue'
+import LoanReceipt from './LoanReceipt.vue'
 import MoneyTrail from './MoneyTrail.vue'
 const draft = useDraft()
 const requests = useRequests()
@@ -26,9 +29,7 @@ const items = computed(() => buildChecklist(draft.input))
 const missing = computed(() => missingItems(items.value))
 const today = clock.today()
 const phoneOk = computed(() => isPhone(draft.member.phone))
-const blocked = computed(() => (r.value.netCash < 0 ? 'เงินกู้ยังไม่พอ กลับไปปรับก่อน' : r.value.stageIssue ? `ช่วงผ่อนที่ ${r.value.stageIssue.at + 1} ยังใช้ไม่ได้ กลับไปแก้ก่อน` : draft.plan.payoutDate < today ? 'วันที่อยากได้เงินผ่านไปแล้ว' : draft.plan.tryRate != null ? 'แผนนี้ใช้ดอกเบี้ยที่ลองเอง' : ''))
-// ล้างวันที่ไม่ได้ เพราะอายุ ดอกเบี้ย และตารางผ่อนคิดจากวันนี้ทั้งหมด
-function pickDate(e) { if (e.target.value) draft.plan.payoutDate = e.target.value; else e.target.value = draft.plan.payoutDate }
+const blocked = computed(() => (r.value.netCash < 0 ? 'เงินกู้ยังไม่พอ กลับไปปรับก่อน' : draft.plan.tryRate != null ? 'แผนนี้ใช้ดอกเบี้ยที่ลองเอง' : inputProblems(draft.input, today)[0] ?? ''))
 async function send() {
   const actor = { role: 'customer', name: draft.member.name }
   const saved = await attempt(() => (draft.editingId ? requests.run('resubmit', draft.editingId, draft.input, actor) : requests.run('submit', draft.input, actor)))
@@ -45,9 +46,13 @@ async function send() {
       <p class="rounded-box border-2 border-warning p-4"><b class="font-semibold">รุ่นทดลอง</b> คำขอเก็บอยู่ในเบราว์เซอร์นี้เท่านั้น ยังไม่ส่งถึงสหกรณ์จริง</p>
       <section class="panel">
         <h1 class="!text-2xl sm:!text-3xl">กู้ {{ baht(r.amount) }} บาท ผ่อน {{ termText(r.years) }} {{ r.stages.length > 1 ? 'เริ่มเดือนละ' : 'เดือนละ' }} {{ baht(r.installment) }} บาท</h1>
-        <StageList :result="r" class="mt-2" />
+        <StageTable :result="r" class="mt-2" />
         <p class="muted mt-1">{{ draft.member.name }}<template v-if="draft.member.unit"> · {{ draft.member.unit }}</template> · คาดว่ารับเงิน {{ thaiDate(draft.plan.payoutDate) }}</p>
-        <MoneyTrail class="mt-5" :result="r" />
+        <p class="mt-2 num">ดอกเบี้ยรวม {{ baht(r.totalInterest) }} บาท</p>
+        <p v-for="t in [earlyText(r), lastPayText(r)].filter(Boolean)" :key="t" class="mt-1 num muted">{{ t }}</p>
+        <p class="mt-1 num font-medium" :class="r.pocketLeft > 0 ? '' : 'text-error'">{{ r.pocketLeft > 0 ? `จ่ายครบแล้วเหลือใช้เดือนละ ${baht(r.pocketLeft)} บาท` : `เงินเดือนไม่พอ ขาดเดือนละ ${baht(-r.pocketLeft)} บาท` }}</p>
+        <LoanReceipt class="mt-5" :result="r" />
+        <details class="mt-4"><summary class="cursor-pointer min-h-11 flex items-center font-medium text-primary underline underline-offset-4">ดูวิธีคิดทีละบรรทัด</summary><MoneyTrail class="mt-2" :result="r" /></details>
       </section>
       <section v-if="draft.passed < draft.gates.length">
         <h2 class="mb-1">ยังไม่ผ่าน {{ draft.gates.length - draft.passed }} ข้อ</h2>
@@ -63,7 +68,7 @@ async function send() {
           <FieldRow label="เลขสมาชิก"><input v-model="draft.member.memberNo" class="input w-full h-11 text-base" /></FieldRow>
           <FieldRow label="ผู้ค้ำคนที่ 1" hint="ยศ ชื่อ-สกุล"><input v-model="draft.member.guarantor1" class="input w-full h-11 text-base" /></FieldRow>
           <FieldRow label="ผู้ค้ำคนที่ 2" hint="ยศ ชื่อ-สกุล"><input v-model="draft.member.guarantor2" class="input w-full h-11 text-base" /></FieldRow>
-          <FieldRow label="วันที่อยากได้เงิน" :hint="thaiDate(draft.plan.payoutDate)"><input :value="draft.plan.payoutDate" :min="today" type="date" class="input w-full h-11 text-base" @change="pickDate" /></FieldRow>
+          <FieldRow label="วันที่อยากได้เงิน" :hint="thaiDate(draft.plan.payoutDate)"><DateInput v-model="draft.plan.payoutDate" :min="today" /></FieldRow>
         </div>
       </section>
       <section class="panel">

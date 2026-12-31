@@ -2,13 +2,15 @@
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { calculateLoan } from '../../domain/loan.js'
+import { nameOfDebt } from '../../domain/memberFile.js'
 import { STATUS } from '../../domain/workflow.js'
-import { checklistOf } from '../../application/loanRequests.js'
+import { checklistOf, effectiveInput } from '../../application/loanRequests.js'
 import { useDraft } from '../../stores/draft.js'
 import { useRequests } from '../../stores/requests.js'
-import { payText, termText, baht, thaiDateTime } from '../../ui/format.js'
+import { openingText, payText, termText, baht, thaiDateTime } from '../../ui/format.js'
+import ConfirmDialog from '../../ui/ConfirmDialog.vue'
 import Confetti from '../../ui/Confetti.vue'
-import StageList from '../../ui/StageList.vue'
+import StageTable from '../../ui/StageTable.vue'
 import PathLine from '../../ui/PathLine.vue'
 import StatusBadge from '../../ui/StatusBadge.vue'
 import DocumentList from './DocumentList.vue'
@@ -24,13 +26,16 @@ if (justSent.value) history.replaceState({ ...history.state, sent: false }, '')
 const stages = [{ label: 'ส่งคำขอ', icon: 'send' }, { label: 'เจ้าหน้าที่ตรวจ', icon: 'inspect' }, { label: 'บันทึกลงระบบ', icon: 'ledger' }, { label: 'พร้อมเซ็นเอกสาร', icon: 'print' }]
 const mine = computed(() => calculateLoan(r.value.input))
 const final = computed(() => r.value.record?.result)
+const found = computed(() => (r.value.record ? r.value.record.input.debts.filter((d) => d.byStaff) : r.value.status === 'returned' ? effectiveInput(r.value).debts.filter((d) => d.byStaff) : []))
 const items = computed(() => checklistOf(r.value))
 const flagged = computed(() => items.value.filter((i) => r.value.flagged.includes(i.id)))
 const compare = computed(() => [
-  ['ค่างวดต่อเดือน', 'pay'], ['วงเงินกู้', 'amount'], ['ซื้อหุ้นเพิ่ม', 'sharesToBuy'], ['เบี้ยประกันชีวิต', 'premium'], ['ปิดหนี้', 'payoff'], ['เหลือเข้ากระเป๋า', 'netCash'], ['เงินเดือนเหลือ', 'slipLeft'],
+  ['ค่างวดต่อเดือน', 'pay'], ['วงเงินกู้', 'amount'], ['ต้องมีหุ้นรวม', 'requiredShares'], ['ซื้อหุ้นเพิ่ม', 'sharesToBuy'], ['เบี้ยประกันชีวิต', 'premium'], ['ปิดหนี้', 'payoff'], ['คุณได้รับเงิน', 'netCash'], ['เงินเดือนเหลือในสลิป', 'slipLeft'], ['เหลือใช้จริงต่อเดือน', 'pocketLeft'], ['ดอกเบี้ยรวม', 'totalInterest'],
 ])
 const cell = (x, k) => (k === 'pay' ? payText(x) : baht(k === 'payoff' ? x.ownPayoff + x.externalPayoff : x[k]))
-function fix() { draft.editRequest(r.value); router.push('/me') }
+const replace = ref(null)
+const edit = () => { draft.editRequest(r.value); router.push('/me') }
+const fix = () => (draft.differsFrom(r.value) ? replace.value.open() : edit())
 </script>
 <template>
   <CustomerFrame :current="3" now="ดูว่าคำขอไปถึงไหนแล้ว" goal="ได้เลขที่สัญญาและนัดเซ็นเอกสาร">
@@ -52,17 +57,20 @@ function fix() { draft.editRequest(r.value); router.push('/me') }
           <div v-if="r.status === 'returned'" class="mt-5 rounded-box bg-error text-error-content p-4">
             <p class="font-semibold">เจ้าหน้าที่แจ้งว่า</p><p class="whitespace-pre-line">{{ r.returnNote }}</p>
             <p v-if="flagged.length" class="mt-2">จุดที่ต้องดู: {{ flagged.map((f) => f.label).join(', ') }}</p>
+            <p v-for="d in found" :key="d.id" class="mt-2 num">เจ้าหน้าที่เพิ่ม {{ nameOfDebt(d) }} {{ baht(d.balance) }} บาท ไว้แล้ว ไม่ต้องกรอกซ้ำ</p>
             <button type="button" class="btn mt-4" @click="fix">แก้ไขแล้วส่งใหม่</button>
           </div>
         </section>
         <section class="panel">
           <h2>{{ final ? 'ตัวเลขที่เจ้าหน้าที่ยืนยัน' : 'แผนที่ส่งไป' }}</h2>
           <p class="muted">กู้ {{ baht(r.input.plan.amount) }} บาท ผ่อน {{ termText(r.input.plan.years) }}</p>
-          <StageList :result="final ?? mine" class="mt-1" />
+          <StageTable :result="final ?? mine" class="mt-1" />
           <table class="table text-base num mt-2">
             <thead v-if="final" class="text-base-content"><tr><th></th><th class="text-right">ที่ส่งไป</th><th class="text-right">ยืนยันแล้ว</th></tr></thead>
             <tbody><tr v-for="[label, key] in compare" :key="key"><th class="font-normal pl-0">{{ label }}</th><td class="text-right">{{ cell(mine, key) }}</td><td v-if="final" class="text-right font-semibold" :class="{ 'text-warning': cell(final, key) !== cell(mine, key) }">{{ cell(final, key) }}</td></tr></tbody>
           </table>
+          <p v-for="d in final ? found : []" :key="d.id" class="mt-2 num">เจ้าหน้าที่พบหนี้เพิ่ม: {{ nameOfDebt(d) }} คงเหลือ {{ baht(d.balance) }} ส่งเดือนละ {{ baht(d.monthly) }} บาท</p>
+          <p v-if="openingText(final ?? mine)" class="mt-2 num">{{ openingText(final ?? mine) }}</p>
         </section>
         </div>
         <section v-if="!r.record" class="panel">
@@ -80,5 +88,6 @@ function fix() { draft.editRequest(r.value); router.push('/me') }
         </section>
       </template>
     </div>
+    <ConfirmDialog v-if="r" ref="replace" title="แทนที่แผนที่เล่นอยู่?" confirm="แก้คำขอนี้" @confirm="edit">คุณมีแผนอื่นที่ยังไม่ได้ส่ง ถ้าแก้คำขอ {{ r.id }} ตอนนี้ แผนนั้นและแผนที่เก็บไว้จะถูกแทนที่ และกู้คืนไม่ได้</ConfirmDialog>
   </CustomerFrame>
 </template>

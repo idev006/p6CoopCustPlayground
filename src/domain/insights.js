@@ -14,14 +14,26 @@ export function salaryPicture(r) {
 /** ค่างวดแต่ละปี แยกดอกเบี้ยกับเงินต้น */
 export function yearlySplit(r) {
   const rows = r.stageIssue ? null : buildSchedule(r.amount, r.stages, r.interestRate, r)
-  return (rows ? byYear(rows) : []).map((y) => ({ ...y, interestShare: y.payment ? y.interest / y.payment : 0 }))
+  return (rows ? byYear(rows, r.openingInterest) : []).map((y) => ({ ...y, interestShare: y.payment ? y.interest / y.payment : 0 }))
 }
 
 /** ผ่อนกี่ปี แลกอะไรกับอะไร */
-export const termTradeOff = (terms) => ({
-  monthly: terms.map((t) => ({ x: t.years, y: t.installment })),
-  cost: terms.map((t) => ({ x: t.years, y: round2(t.totalInterest + t.premium) })),
-})
+export function termTradeOff(terms, r) {
+  // จำนวนงวดไม่ลงปีเต็ม แทรกจุดจริงของแผน ไม่เดาจากเส้นระหว่างปี ตัวเลขจึงตรงกับหัวข้อเสมอ
+  const between = r && !Number.isInteger(r.years) && r.stages.length === 1 && !r.stageIssue && r.years > terms[0].years && r.years < terms[terms.length - 1].years
+  const list = between ? [...terms, r].sort((a, b) => a.years - b.years) : terms
+  return { monthly: list.map((t) => ({ x: t.years, y: t.installment })), cost: list.map((t) => ({ x: t.years, y: round2(t.totalInterest + t.premium) })) }
+}
+
+/** ผ่อนสั้นลงราว 5 ปี (หรือใกล้ที่สุดที่ผ่านเกณฑ์ และไม่ทำให้แผนที่เบากว่าเดิมกลายเป็นหนักกว่าเดิม) แลกค่างวดเพิ่มเท่าไร กับดอกเบี้ยและเบี้ยประกันที่ประหยัด null = ไม่มีทางเลือก */
+export function shorterOption(terms, r) {
+  if (r.stageIssue || r.stages.length > 1) return null
+  const picks = terms.filter((t) => t.ok && t.years <= r.years - 1 && !(r.debtChange < 0 && t.debtChange >= 0))
+  if (!picks.length) return null
+  const t = picks[yearsIndex(picks, r.years - 5)]
+  return { years: t.years, more: round2(t.installment - r.installment), save: round2(r.totalInterest + (r.premium ?? 0) - t.totalInterest - (t.premium ?? 0)) }
+}
+const yearsIndex = (list, want) => list.reduce((best, t, i) => (Math.abs(t.years - want) < Math.abs(list[best].years - want) ? i : best), 0)
 
 /** จำนวนปีที่ค่างวดใกล้กับที่อยากจ่ายที่สุด */
 export const yearsForPayment = (terms, want) => terms.reduce((a, b) => (Math.abs(b.installment - want) < Math.abs(a.installment - want) ? b : a)).years

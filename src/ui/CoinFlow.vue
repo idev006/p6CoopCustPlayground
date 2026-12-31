@@ -5,7 +5,7 @@ import { COINS, shareCoins } from './shareCoins.js'
 import { baht } from './format.js'
 import Icon from './Icon.vue'
 import TweenNumber from './TweenNumber.vue'
-const props = defineProps({ flow: Array, total: Number, happy: Boolean })
+const props = defineProps({ flow: Array, total: Number, happy: Boolean, labelsOnly: Boolean })
 const canvas = ref(null)
 const failed = ref(false)
 const fit = ref(1)
@@ -33,7 +33,7 @@ watch(() => props.happy, (v) => { if (v) setTimeout(() => scene?.cheer(), 700) }
     <dl class="grid grid-cols-4 mx-auto" :style="{ width: failed ? '100%' : fit * 100 + '%', minWidth: 'min(100%, 21rem)' }">
       <div v-for="f in flow" :key="f.id" class="text-center px-0.5 min-w-0">
         <dt class="text-[0.82rem] sm:text-base leading-tight"><span class="grid place-items-center size-9 sm:size-10 rounded-full mx-auto mb-1 text-[#1f1c3a]" :style="{ background: f.color }"><Icon :name="f.icon" /></span>{{ f.amount < 0 ? 'เงินยังขาด' : f.label }}</dt>
-        <dd class="font-semibold num text-[0.95rem] sm:text-xl" :class="{ 'text-[#ffb3aa]': f.amount < 0 }"><TweenNumber :value="Math.abs(f.amount)" /></dd>
+        <dd v-if="!labelsOnly" class="font-semibold num text-[0.95rem] sm:text-xl" :class="{ 'text-[#ffb3aa]': f.amount < 0 }"><TweenNumber :value="Math.abs(f.amount)" /></dd>
       </div>
     </dl>
     <figcaption class="text-center text-sm opacity-80 mt-2">1 เหรียญ ≈ {{ baht(total / COINS) }} บาท</figcaption>

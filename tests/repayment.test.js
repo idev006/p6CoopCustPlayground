@@ -7,6 +7,7 @@ import { MAX_STAGES, roundPlan, splitLastStage } from '../src/domain/repayment.j
 import { readBoard } from '../src/domain/game.js'
 import { round2 } from '../src/domain/money.js'
 import { suggestPlan } from '../src/domain/solver.js'
+import { stageFile } from '../src/domain/stageFile.js'
 import { buildSchedule, totalOf } from '../src/domain/schedule.js'
 
 const policy = { ...DEFAULT_POLICY }
@@ -128,5 +129,27 @@ describe('เลือกจำนวนงวด', () => {
   it.each([[23, false], [24, true], [240, true], [241, false]])('%i งวด อยู่ในเกณฑ์ = %s', (n, ok) => {
     const c = ctx({ years: n / 12 }); c.policy = { ...policy, maxEndAge: 99 }
     expect(evaluateGates(calculateLoan(c), c).find((g) => g.id === 'age').ok).toBe(ok)
+  })
+})
+
+describe('สรุปรายช่วง', () => {
+  it('เท่ากันทุกงวดหรือช่วงใช้ไม่ได้ ไม่มีตาราง', () => {
+    expect(stageFile(calc())).toEqual([])
+    expect(stageFile(calc({ steps: [{ amount: 100, months: 12 }] }))).toEqual([])
+  })
+  it('ยอดรวมทุกช่วงตรงกับแผน และเงินเหลือคิดตามค่างวดของช่วงนั้น', () => {
+    const r = calc({ steps: [{ amount: 7000, months: 36 }, { amount: 10000, months: 24 }] }), f = stageFile(r)
+    const rows = buildSchedule(r.amount, r.stages, r.interestRate, r)
+    expect(f.map((s) => [s.from, s.to])).toEqual([[1, 36], [37, 60], [61, 120]])
+    expect(f.map((s) => s.after)).toEqual([rows[35].after, rows[59].after, 0])
+    expect(round2(f.reduce((t, s) => t + s.principal, 0))).toBe(1000000)
+    expect(round2(f.reduce((t, s) => t + s.interest, r.openingInterest))).toBe(r.totalInterest)
+    expect(f[0]).toMatchObject({ start: '2027-01-31', end: '2029-12-31', slipLeft: 60000 - 500 - 1000 - 7000 })
+    expect(f.find((s) => s.peak).slipLeft).toBe(r.slipLeft)
+  })
+  it('ช่วงหลังจ่ายน้อยลงได้', () => {
+    const f = stageFile(calc({ steps: [{ amount: 20000, months: 36 }] }))
+    expect(f[1].amount).toBeLessThan(20000)
+    expect(f[1].pocketLeft).toBeGreaterThan(f[0].pocketLeft)
   })
 })

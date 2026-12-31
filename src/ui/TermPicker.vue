@@ -20,8 +20,8 @@ const top = computed(() => Math.max(...rows.value.map((r) => r.installment)))
       </span>
       <span class="num text-right">{{ baht(t.totalInterest) }}</span>
       <span class="hidden sm:block num text-right">{{ baht(t.premium) }}</span>
-      <span class="num text-right" :class="t.ok ? '' : 'text-error'">{{ pct(t.slipLeftPct) }}</span>
+      <span class="num text-right" :class="t.slipOk ? '' : 'text-error'">{{ pct(t.slipLeftPct) }}</span>
     </button>
-    <p class="text-sm muted mt-2">แท่งสีจางและตัวเลขแดงคือยังไม่ผ่านเกณฑ์เงินเดือนหรืออายุ</p>
+    <p class="text-sm muted mt-2">แท่งสีจางคือยังไม่ผ่านเกณฑ์เงินเดือน เงินเหลือใช้ หรืออายุ ตัวเลขแดงคือเงินเดือนเหลือต่ำกว่าเกณฑ์</p>
   </div>
 </template>

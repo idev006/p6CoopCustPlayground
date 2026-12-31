@@ -1,7 +1,9 @@
 // ทดสอบทั้ง workflow ด้วย adapter ในหน่วยความจำ พิสูจน์ว่าเปลี่ยนที่เก็บข้อมูลได้โดยไม่แตะ use case
 import { beforeEach, describe, expect, it } from 'vitest'
-import { checklistOf, createLoanRequestService } from '../src/application/loanRequests.js'
+import { checklistOf, createLoanRequestService, effectiveInput } from '../src/application/loanRequests.js'
 import { readFileSync } from 'node:fs'
+import { calculateLoan } from '../src/domain/loan.js'
+import { debtFile, slipFile } from '../src/domain/memberFile.js'
 import { missingItems } from '../src/domain/verification.js'
 import { DEFAULT_POLICY } from '../src/domain/policy.js'
 
@@ -109,5 +111,53 @@ describe('ลูกค้าส่ง → ตรวจ → บันทึก', 
     await svc.startReview(id, staff)
     await checkAll(id)
     await expect(svc.verify(id, staff)).rejects.toThrow('เงินกู้ไม่พอ')
+  })
+  it('หนี้ในบูโรที่ลูกค้าไม่ได้แจ้ง: ถามทุกคำขอ เพิ่มแล้วคิดใหม่ ลบได้ และไปถึงสัญญา', async () => {
+    const { id } = await svc.submit(input(), customer)
+    expect(checklistOf(map.get(id)).some((i) => i.id === 'confirm.bureau')).toBe(true)
+    await svc.startReview(id, staff); await checkAll(id)
+    await expect(svc.addDebt(id, { type: 'institution', lender: ' ', balance: 5 })).rejects.toThrow('เจ้าหนี้')
+    await expect(svc.addDebt(id, { type: 'institution', lender: 'บัตร', balance: 0 })).rejects.toThrow('ยอดคงเหลือ')
+    await svc.addDebt(id, { type: 'institution', lender: 'บัตร', balance: 50000, monthly: 2500, limit: 80000, overdue: 700 })
+    await expect(svc.verify(id, staff)).rejects.toThrow('ยังไม่ได้ตรวจ 1 รายการ') // เหลือแค่ยืนยันว่าหมดแล้ว
+    await svc.setCheck(id, 'confirm.bureau', { done: true, value: true })
+    const second = await svc.addDebt(id, { type: 'other_coop', lender: 'สหกรณ์ข', balance: 9000, monthly: 500 })
+    expect(second.staff.debts.map((d) => d.id)).toEqual(['staff1', 'staff2'])
+    await svc.removeDebt(id, 'staff2')
+    await svc.setCheck(id, 'confirm.bureau', { done: true, value: true })
+    await svc.verify(id, staff)
+    const done = await svc.record(id, staff)
+    expect(done.input.debts).toHaveLength(1) // ต้นฉบับของลูกค้าไม่ถูกแตะ
+    expect(done.record.result.staying[0]).toMatchObject({ lender: 'บัตร', limit: 80000, overdue: 700, byStaff: true })
+    expect(done.record.result.selfPaidLeft).toBe(2500)
+    await expect(svc.addDebt(id, { type: 'institution', lender: 'x', balance: 1 })).rejects.toThrow()
+  })
+  it('หนี้ที่เจ้าหน้าที่เพิ่มอยู่ต่อเมื่อลูกค้าส่งแก้ไข', async () => {
+    const { id } = await svc.submit(input(), customer)
+    await svc.startReview(id, staff)
+    await svc.addDebt(id, { type: 'institution', lender: 'บัตร', balance: 50000, monthly: 2500 })
+    await svc.returnToCustomer(id, { note: 'ดูวงเงิน', flagged: [] }, staff)
+    const r = await svc.resubmit(id, input({ amount: 600000 }), customer)
+    expect(r.staff.debts).toHaveLength(1)
+    expect(r.checks['debt.staff1.balance'].done).toBe(true)
+  })
+  it('ยอดหักในสลิปแยกรายการ รวมแล้วเท่ายอดเดียว และแก้ทีละรายการได้', async () => {
+    const i = input(); i.member = { ...i.member, otherDeductions: 9999, deductions: { tax: 400, gpf: 500, funeral: null, other: 100 } }
+    const { id } = await svc.submit(i, customer)
+    const { slipLeft } = calculateLoan(i)
+    expect(slipLeft).toBe(calculateLoan(input()).slipLeft)
+    await svc.startReview(id, staff); await checkAll(id)
+    const r = await svc.setCheck(id, 'member.deductions.tax', { done: true, value: 700 })
+    expect(calculateLoan(effectiveInput(r)).slipLeft).toBe(slipLeft - 300)
+    expect(effectiveInput(r).member.deductions).toEqual({ tax: 700, gpf: 500, funeral: 0, other: 100 })
+  })
+  it('แฟ้มสมาชิก: สลิปและยอดหนี้ตรงกับผลคำนวณ', () => {
+    const i = input(); i.member.deductions = { tax: 400, gpf: 500, funeral: 0, other: 100 }
+    i.debts.push({ id: 'b', type: 'institution', lender: 'บัตร', balance: 50000, monthly: 2500, close: false }, { id: 'c', type: 'other_coop', lender: 'สหกรณ์ข', balance: 9000, monthly: 500, close: false })
+    const r = calculateLoan(i), slip = slipFile(i, r), debts = debtFile(r)
+    expect(slip.left).toEqual({ before: 40000 - 300 - 1000 - 5000 - 500, after: r.slipLeft })
+    expect(slip.pocket).toEqual({ before: slip.left.before - 2500, after: r.pocketLeft })
+    expect(debts.total).toEqual({ balance: 259000, monthly: 8000, overdue: 0 })
+    expect(debts.groups.map((g) => g.rows.length)).toEqual([2, 1])
   })
 })

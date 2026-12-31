@@ -17,6 +17,9 @@ export const DEBT_TYPES = {
   institution: { label: 'ธนาคาร / บัตร / ไฟแนนซ์', own: false, lender: '' },
 }
 
+/** กรอกแยกรายการไว้ใช้ผลรวม ไม่แยกใช้ยอดเดียวที่ลูกค้าให้ */
+export const deductionsOf = (member) => (member.deductions ? sum(Object.values(member.deductions), nn) : nn(member.otherDeductions))
+
 export function settleDebt(debt, payoutDate, policy) {
   const own = !!DEBT_TYPES[debt.type]?.own
   const principal = nn(debt.balance)
@@ -62,14 +65,14 @@ export function calculateLoan({ member, debts = [], plan, policy }) {
   const installment = stages[0].amount
   // ผ่อนหลายช่วง: ทุกเกณฑ์รายเดือนคิดจากช่วงที่จ่ายมากที่สุด ไม่ให้ช่วงแรกที่เบาบังภาระจริง
   const peakInstallment = Math.max(...stages.map((s) => s.amount))
-  const schedule = summarizeSchedule(amount, stages, interestRate, { payoutDate: plan.payoutDate, dayBasis: policy.dayBasis })
+  const schedule = summarizeSchedule(amount, stages, interestRate, { payoutDate: plan.payoutDate, dayBasis: policy.dayBasis, firstInterest: policy.firstInterest })
 
   // หนี้ธนาคารปกติจ่ายเอง ไม่ได้ตัดผ่านสลิป จึงแยก "เหลือตามสลิป" กับ "เหลือใช้จริง"
   const viaSlip = (d) => d.type !== 'institution'
   const monthlyOf = (list) => sum(list, (d) => d.monthly)
   const salary = nn(member.salary)
   const monthlyShare = nn(member.monthlyShare)
-  const otherDeductions = nn(member.otherDeductions)
+  const otherDeductions = deductionsOf(member)
   const slipDebtLeft = monthlyOf(staying.filter(viaSlip))
   const selfPaidLeft = monthlyOf(staying.filter((d) => !viaSlip(d)))
   const slipLeft = round2(salary - peakInstallment - monthlyShare - slipDebtLeft - otherDeductions)
@@ -77,7 +80,7 @@ export function calculateLoan({ member, debts = [], plan, policy }) {
   const debtAfter = round2(peakInstallment + slipDebtLeft + selfPaidLeft)
 
   return {
-    payoutDate: plan.payoutDate, dayBasis: policy.dayBasis, interestRate, shareRate: policy.shareRate,
+    payoutDate: plan.payoutDate, dayBasis: policy.dayBasis, firstInterest: policy.firstInterest, interestRate, shareRate: policy.shareRate,
     amount, months, years: months / 12, coverYears, age, endAge,
     requiredShares, sharesToBuy,
     capital, insuredCapital, existingCapital, topUp, premium, premiumIsQuote,

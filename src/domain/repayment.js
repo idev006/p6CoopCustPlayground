@@ -24,8 +24,8 @@ export const roundPlan = (plan, policy) => ({
  * คืน months ที่ใช้จริง, stages [{ from, to, months, amount }] และ issue { at, text } เมื่อช่วงที่กรอกใช้จริงไม่ได้
  * ถ้ามี issue ตัวเลขถอยไปใช้แบบเท่ากันทุกงวด เพื่อไม่ให้หน้าจอแสดงค่าที่เป็นไปไม่ได้
  */
-export function planRepayment(amount, months, steps, { interestRate, roundStep, payoutDate, dayBasis }, lastAmount = null) {
-  const cal = { payoutDate, dayBasis }
+export function planRepayment(amount, months, steps, { interestRate, roundStep, payoutDate, dayBasis, firstInterest }, lastAmount = null) {
+  const cal = { payoutDate, dayBasis, firstInterest }
   const levelAmount = (balance, n) => roundUpTo(pmt(interestRate, n, balance), roundStep)
   const level = [{ from: 1, to: months, months, amount: levelAmount(amount, months) }]
   const fail = (at, text) => ({ months, stages: level, issue: { at, text } })
