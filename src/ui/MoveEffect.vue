@@ -17,7 +17,7 @@ const cause = (c) => ({
 }[c.kind]())
 const title = computed(() => props.move?.causes.map(cause).join(' และ '))
 // เงินสดเพิ่มไม่ใช้สีเขียว เพราะมักมาจากการกู้เพิ่ม
-const chips = computed(() => [['monthly', 'ต่อเดือน', true], ['cost', 'จ่ายรวม', true], ['cash', 'เงินสด', false]].flatMap(([id, label, judged]) => {
+const chips = computed(() => (props.move.invalid ? [] : [['monthly', 'ต่อเดือน', true], ['cost', 'จ่ายรวม', true], ['cash', 'เงินสด', false]]).flatMap(([id, label, judged]) => {
   const d = Math.round(props.move[id])
   return d ? [{ id, text: `${label}${d > 0 ? 'เพิ่ม' : 'ลด'} ${baht(Math.abs(d))}`, tone: !judged ? 'bg-base-200 text-base-content' : d < 0 ? 'bg-success text-success-content' : 'bg-warning text-warning-content' }] : []
 }))
@@ -25,10 +25,10 @@ const chips = computed(() => [['monthly', 'ต่อเดือน', true], ['c
 <template>
   <div role="status" class="lg:flex lg:flex-wrap lg:items-center lg:gap-x-4">
     <template v-if="move">
-      <p class="font-medium leading-snug">{{ title }}</p>
+      <p class="font-medium leading-snug">{{ title }} <span v-if="chips.length" class="font-normal text-sm">(เทียบกับก่อนปรับ)</span></p>
       <p class="flex flex-wrap gap-1.5 mt-1 lg:mt-0">
         <span v-for="c in chips" :key="c.id" class="rounded-md px-2 py-0.5 text-[0.9rem] num whitespace-nowrap" :class="c.tone">{{ c.text }}</span>
-        <span v-if="!chips.length" class="text-sm">ตัวเลขไม่เปลี่ยน</span>
+        <span v-if="!chips.length && !move.invalid" class="text-sm">ตัวเลขไม่เปลี่ยน</span>
       </p>
       <p v-if="move.failed.length" class="text-sm mt-1 lg:mt-0">ไม่ผ่านแล้ว: {{ move.failed.join(', ') }}</p>
       <p v-else-if="move.passed.length" class="text-sm mt-1 lg:mt-0">ผ่านเพิ่ม: {{ move.passed.join(', ') }}</p>

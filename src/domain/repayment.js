@@ -1,29 +1,41 @@
-// ผ่อนหลายช่วง: คงยอดชำระ A1 บาท P1 งวด, A2 บาท P2 งวด, ... ช่วงสุดท้ายระบบคิดให้หนี้หมดพอดีงวดที่เลือก
+// ผ่อนหลายช่วง: คงยอดชำระ A1 บาท P1 งวด, A2 บาท P2 งวด, ... ช่วงสุดท้ายเลือกได้สองแบบ:
+//  lastAmount ว่าง = หมดในจำนวนงวดที่เลือก ระบบคิดค่างวด / มี lastAmount = คงยอดนั้นจนหมดหนี้ ระบบคิดจำนวนงวด
 import { nn, pmt, round2, roundUpTo } from './money.js'
 
 export const MAX_STAGES = 6
+const MAX_MONTHS = 600 // กันวนไม่จบ เกณฑ์งวดจริงของสหกรณ์อยู่ใน gates
 /** จำนวนงวดมีที่เดียวคือ plan.years (เป็นเศษปีได้) เพื่อไม่ให้ปีกับงวดขัดกัน */
 export const monthsOf = (plan) => Math.round(nn(plan.years) * 12)
+/** มีผลเฉพาะเมื่อแบ่งช่วง */
+export const fixedLast = (plan) => (plan.steps?.length ? plan.lastAmount ?? null : null)
 /** ประกันและอายุคิดเป็นปีเต็ม เศษปีปัดขึ้น */
 export const wholeYears = (months) => Math.ceil(months / 12)
+
+/** ค่างวดทุกช่วงเป็นหลักร้อยเต็ม (policy.roundStep) ทั้งที่ระบบคิดและที่ลูกค้ากำหนด เว้นงวดสุดท้ายที่จ่ายเท่าที่เหลือ */
+export const roundPay = (amount, { roundStep }) => roundUpTo(nn(amount), roundStep)
+export const roundPlan = (plan, policy) => ({
+  ...plan,
+  steps: (plan.steps ?? []).map((s) => ({ ...s, amount: roundPay(s.amount, policy) })),
+  lastAmount: plan.lastAmount == null ? null : roundPay(plan.lastAmount, policy),
+})
 
 const monthly = (balance, rate) => round2((balance * rate) / 12)
 
 /**
- * คืน stages [{ from, to, months, amount }] และ issue { at, text } เมื่อช่วงที่กรอกใช้จริงไม่ได้
+ * คืน months ที่ใช้จริง, stages [{ from, to, months, amount }] และ issue { at, text } เมื่อช่วงที่กรอกใช้จริงไม่ได้
  * ถ้ามี issue ตัวเลขถอยไปใช้แบบเท่ากันทุกงวด เพื่อไม่ให้หน้าจอแสดงค่าที่เป็นไปไม่ได้
  */
-export function planRepayment(amount, months, steps, { interestRate, roundStep }) {
+export function planRepayment(amount, months, steps, { interestRate, roundStep }, lastAmount = null) {
   const levelAmount = (balance, n) => roundUpTo(pmt(interestRate, n, balance), roundStep)
   const level = [{ from: 1, to: months, months, amount: levelAmount(amount, months) }]
-  const fail = (at, text) => ({ stages: level, issue: { at, text } })
+  const fail = (at, text) => ({ months, stages: level, issue: { at, text } })
   const stages = []
   let balance = amount
   let used = 0
   for (const [i, s] of (steps ?? []).entries()) {
-    const n = Math.round(nn(s.months)), pay = nn(s.amount)
+    const n = Math.round(nn(s.months)), pay = roundPay(s.amount, { roundStep })
     if (n < 1) return fail(i, 'กรอกจำนวนงวดอย่างน้อย 1 งวด')
-    if (used + n >= months) return fail(i, `งวดรวมเกิน ต้องเหลือให้ช่วงสุดท้ายอย่างน้อย 1 งวดจาก ${months} งวด`)
+    if (lastAmount == null && used + n >= months) return fail(i, `งวดรวมเกิน ต้องเหลือให้ช่วงสุดท้ายอย่างน้อย 1 งวดจาก ${months} งวด`)
     const interest = monthly(balance, interestRate)
     if (pay <= interest) return fail(i, `ต้องมากกว่าดอกเบี้ยเดือนละ ${interest.toLocaleString('en-US')} บาท ไม่เช่นนั้นหนี้ไม่ลด`)
     for (let k = 0; k < n; k++) {
@@ -33,9 +45,18 @@ export function planRepayment(amount, months, steps, { interestRate, roundStep }
     stages.push({ from: used + 1, to: used + n, months: n, amount: pay })
     used += n
   }
-  if (!stages.length) return { stages: level, issue: null }
+  if (!stages.length) return { months, stages: level, issue: null }
+  if (lastAmount != null) {
+    const at = stages.length, interest = monthly(balance, interestRate), pay = roundPay(lastAmount, { roundStep })
+    if (pay <= interest) return fail(at, `ต้องมากกว่าดอกเบี้ยเดือนละ ${interest.toLocaleString('en-US')} บาท ไม่เช่นนั้นหนี้ไม่ลด`)
+    let n = 0
+    while (balance > 0 && used + n < MAX_MONTHS) { balance = round2(balance + monthly(balance, interestRate) - pay); n++ }
+    if (balance > 0) return fail(at, `ผ่อนเกิน ${MAX_MONTHS} งวดก็ยังไม่หมด เพิ่มค่างวดช่วงนี้`)
+    stages.push({ from: used + 1, to: used + n, months: n, amount: pay })
+    return { months: used + n, stages, issue: null }
+  }
   stages.push({ from: used + 1, to: months, months: months - used, amount: levelAmount(balance, months - used) })
-  return { stages, issue: null }
+  return { months, stages, issue: null }
 }
 
 /** แบ่งช่วงสุดท้ายออกเป็นสองช่วง ครั้งแรกตั้งให้เริ่มเบากว่าเล็กน้อยเพื่อให้เห็นผลของการแบ่ง */

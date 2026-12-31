@@ -1,5 +1,6 @@
 // ชั้น Application: use case ของทั้ง workflow รู้จักแค่ port ที่ส่งเข้ามา ไม่รู้ว่าเบื้องหลังเป็น localStorage
 import { calculateLoan } from '../domain/loan.js'
+import { roundPlan } from '../domain/repayment.js'
 import { buildJournal, buildTransfers } from '../domain/journal.js'
 import { applyChecks, buildChecklist, isDerived, pendingItems } from '../domain/verification.js'
 import { transition } from '../domain/workflow.js'
@@ -38,7 +39,11 @@ export function verifyBlockers(request) {
 }
 
 // ปุ่มในหน้าจอกันไว้แล้ว แต่กติกาต้องอยู่ที่นี่ด้วย เพราะระบบจริงจะมีทางเข้าอื่น
-const assertPayable = (input) => { const { stageIssue } = calculateLoan(input); if (stageIssue) throw new Error(`ช่วงผ่อนที่ ${stageIssue.at + 1}: ${stageIssue.text}`) }
+const settleTerm = (input) => {
+  const { stageIssue, years } = calculateLoan(input)
+  if (stageIssue) throw new Error(`ช่วงผ่อนที่ ${stageIssue.at + 1}: ${stageIssue.text}`)
+  return { ...input, plan: { ...roundPlan(input.plan, input.policy), years } }
+}
 
 export function createLoanRequestService({ requests, coreSystem, clock }) {
   const load = async (id) => {
@@ -58,8 +63,8 @@ export function createLoanRequestService({ requests, coreSystem, clock }) {
   }
 
   return {
-    async submit(input, actor) {
-      assertPayable(input)
+    async submit(raw, actor) {
+      const input = settleTerm(raw)
       const at = clock.now()
       const year = yearBE(clock.today())
       const numbers = (await requests.list()).map((r) => Number(r.id.split('-')[2]) || 0)
@@ -73,8 +78,8 @@ export function createLoanRequestService({ requests, coreSystem, clock }) {
     },
 
     /** ส่งแก้ไข: รายการที่ตรวจแล้วและค่าไม่เปลี่ยน ไม่ต้องตรวจซ้ำ */
-    async resubmit(id, input, actor) {
-      assertPayable(input)
+    async resubmit(id, raw, actor) {
+      const input = settleTerm(raw)
       const old = await load(id)
       const before = Object.fromEntries(checklistOf(old).map((i) => [i.id, i.value]))
       const next = { ...old, input: clone(input), staff: { ...old.staff, payoutDate: input.plan.payoutDate } }

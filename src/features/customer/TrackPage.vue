@@ -21,9 +21,9 @@ const mine = computed(() => calculateLoan(r.value.input))
 const final = computed(() => r.value.record?.result)
 const flagged = computed(() => checklistOf(r.value).filter((i) => r.value.flagged.includes(i.id)))
 const compare = computed(() => [
-  ['ค่างวดต่อเดือน', 'pay'], ['ซื้อหุ้นเพิ่ม', 'sharesToBuy'], ['เบี้ยประกันชีวิต', 'premium'], ['เหลือเข้ากระเป๋า', 'netCash'], ['เงินเดือนเหลือ', 'slipLeft'],
+  ['ค่างวดต่อเดือน', 'pay'], ['วงเงินกู้', 'amount'], ['ซื้อหุ้นเพิ่ม', 'sharesToBuy'], ['เบี้ยประกันชีวิต', 'premium'], ['ปิดหนี้', 'payoff'], ['เหลือเข้ากระเป๋า', 'netCash'], ['เงินเดือนเหลือ', 'slipLeft'],
 ])
-const cell = (x, k) => (k === 'pay' ? payText(x) : baht(x[k]))
+const cell = (x, k) => (k === 'pay' ? payText(x) : baht(k === 'payoff' ? x.ownPayoff + x.externalPayoff : x[k]))
 function fix() { draft.editRequest(r.value); router.push('/me') }
 </script>
 <template>

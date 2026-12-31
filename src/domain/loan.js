@@ -2,7 +2,7 @@ import { nn, pmt, round2, sum } from './money.js'
 import { daysBetween, yearBE } from './dates.js'
 import { quotePremium } from './insurance.js'
 import { summarizeSchedule } from './schedule.js'
-import { monthsOf, planRepayment, wholeYears } from './repayment.js'
+import { fixedLast, monthsOf, planRepayment, wholeYears } from './repayment.js'
 
 /**
  * ชนิดหนี้มีผลต่อเส้นทางเงิน จึงห้ามรวมเป็นก้อนเดียว
@@ -31,7 +31,7 @@ export function settleDebt(debt, payoutDate, policy) {
 /** หัวใจของระบบ: input เดียวกัน + ระเบียบเดียวกัน = คำตอบเดียวกันเสมอ ทั้งฝั่งลูกค้าและเจ้าหน้าที่ */
 export function calculateLoan({ member, debts = [], plan, policy }) {
   const amount = nn(plan.amount)
-  const months = monthsOf(plan)
+  const { months, stages, issue: stageIssue } = planRepayment(amount, monthsOf(plan), plan.steps, policy, fixedLast(plan))
   const coverYears = wholeYears(months)
   const age = yearBE(plan.payoutDate) - Number(member.birthYear || 0)
   const endAge = age + coverYears
@@ -57,7 +57,6 @@ export function calculateLoan({ member, debts = [], plan, policy }) {
   const netCash = round2(releasedFromCoop - premium - externalPayoff)
 
   const rawInstallment = pmt(policy.interestRate, months, amount)
-  const { stages, issue: stageIssue } = planRepayment(amount, months, plan.steps, policy)
   const installment = stages[0].amount
   // ผ่อนหลายช่วง: ทุกเกณฑ์รายเดือนคิดจากช่วงที่จ่ายมากที่สุด ไม่ให้ช่วงแรกที่เบาบังภาระจริง
   const peakInstallment = Math.max(...stages.map((s) => s.amount))
@@ -76,7 +75,8 @@ export function calculateLoan({ member, debts = [], plan, policy }) {
   const debtAfter = round2(peakInstallment + slipDebtLeft + selfPaidLeft)
 
   return {
-    amount, months, years: nn(plan.years), coverYears, age, endAge,
+    payoutDate: plan.payoutDate, interestRate: policy.interestRate, shareRate: policy.shareRate,
+    amount, months, years: months / 12, coverYears, age, endAge,
     requiredShares, sharesToBuy,
     capital, insuredCapital, existingCapital, topUp, premium, premiumIsQuote,
     premiumRate: quote.rate, premiumNote: quote.note,

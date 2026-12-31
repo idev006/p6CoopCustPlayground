@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { GOALS } from '../../domain/gates.js'
 import { useDraft } from '../../stores/draft.js'
 import { baht, payText, pct, termText } from '../../ui/format.js'
@@ -26,17 +26,26 @@ const tabs = [
 ]
 // เปลี่ยนเฉพาะเมื่อเริ่มขยับครั้งใหม่ ระหว่างลากจึงไม่เด้งซ้ำ
 const moveKey = computed(() => draft.moveNo)
+// ผลการขยับโชว์ 8 วินาทีหลังหยุดขยับ แล้วคืนพื้นที่จอ
+const fresh = ref(false)
+let hide
+watch(() => [draft.moveNo, draft.plan, draft.debts], () => { fresh.value = true; clearTimeout(hide); hide = setTimeout(() => { fresh.value = false }, 8000) }, { deep: true })
+onBeforeUnmount(() => clearTimeout(hide))
 const meterOf = { lighter: 'monthly', cheap: 'cost', cash: 'cash' }
+// เลือกจำนวนงวดเอง = เลิกคงยอดช่วงสุดท้าย
+const pickYears = (y) => { draft.plan.lastAmount = null; draft.plan.years = y }
 const all = computed(() => draft.passed === draft.gates.length)
 </script>
 <template>
   <CustomerFrame :current="1" now="ปรับตัวเลขแล้วดูเงินขยับ" :goal="`${GOALS[draft.plan.goal].label} และผ่านครบทุกข้อ`">
     <section class="bg-[#2b2860] text-white">
-      <div class="wrap py-6 grid lg:grid-cols-[1.25fr_1fr] gap-6 items-start">
+      <div class="wrap py-6 grid grid-cols-1 lg:grid-cols-[1.25fr_1fr] gap-6 items-start">
         <div class="lg:sticky lg:top-4 min-w-0">
           <h1 class="!text-2xl sm:!text-3xl"><span class="whitespace-nowrap">{{ r.stages.length > 1 ? 'เริ่มผ่อนเดือนละ' : 'ผ่อนเดือนละ' }} <TweenNumber :value="r.installment" /></span> <span class="whitespace-nowrap">{{ r.netCash < 0 ? 'แต่เงินยังขาด' : 'เหลือเข้ากระเป๋า' }} <TweenNumber :value="Math.abs(r.netCash)" /></span></h1>
-          <p class="opacity-90 mt-1">กู้ {{ baht(r.amount) }} บาท ผ่อน {{ termText(r.years) }} ดอกเบี้ยรวม {{ baht(r.totalInterest) }} บาท</p>
+          <p class="opacity-90 mt-1">กู้ {{ baht(r.amount) }} บาท ผ่อน {{ termText(r.years) }} ดอกเบี้ย {{ +(r.interestRate * 100).toFixed(2) }}% ต่อปี รวม {{ baht(r.totalInterest) }} บาท</p>
+          <p v-if="r.debtBefore" class="mt-1 num">จ่ายหนี้ทุกก้อนเดือนละ {{ baht(r.debtAfter) }} บาท จากเดิม {{ baht(r.debtBefore) }}</p>
           <p v-if="r.stages.length > 1" class="mt-1 num">แบ่ง {{ r.stages.length }} ช่วง เดือนละ {{ payText(r) }} บาท</p>
+          <p v-if="!r.stageIssue && r.actualMonths < r.months" class="mt-1 num">ค่างวดปัดขึ้นหลักร้อย หนี้จึงหมดก่อนที่งวด {{ r.actualMonths }}</p>
           <p v-if="r.stageIssue" class="mt-1 text-[#ffd98a]">ช่วงที่ {{ r.stageIssue.at + 1 }} ยังใช้ไม่ได้ ตัวเลขตอนนี้คิดแบบเท่ากันทุกงวดไปก่อน</p>
           <p v-if="r.premiumNote" class="mt-1 text-[#ffd98a]">เบี้ยประกันยังไม่แน่นอน: {{ r.premiumNote }}</p>
           <CoinFlow class="mt-2" :flow="flowOf(r)" :total="r.amount" :happy="draft.board.mission.done" />
@@ -45,7 +54,7 @@ const all = computed(() => draft.passed === draft.gates.length)
         <PlanControls />
       </div>
     </section>
-    <div class="wrap py-6 grid gap-6">
+    <div class="wrap py-6 grid grid-cols-1 gap-6">
       <section>
         <h2 class="mb-3">{{ all ? 'แผนนี้ผ่านครบทุกข้อ' : `ผ่านแล้ว ${draft.passed} จาก ${draft.gates.length} ข้อ` }}</h2>
         <GateList :gates="draft.gates" />
@@ -58,7 +67,7 @@ const all = computed(() => draft.passed === draft.gates.length)
           <template v-if="tab === 'terms'">
             <h2>ผ่อนสั้นหรือยาวดี</h2>
             <p class="muted mb-3">ผ่อนนานค่างวดเบา แต่จ่ายดอกเบี้ยและเบี้ยประกันมากขึ้น แตะเพื่อเลือก<template v-if="r.stages.length > 1"> ค่างวดในตารางนี้คิดแบบเท่ากันทุกงวด</template></p>
-            <TermPicker :terms="draft.terms" :years="draft.plan.years" @pick="draft.plan.years = $event" />
+            <TermPicker :terms="draft.terms" :years="draft.plan.years" @pick="pickYears" />
           </template>
           <SavedPlans v-else-if="tab === 'saved'" />
           <template v-else-if="tab === 'schedule'"><h2 class="mb-1">ตารางผ่อน</h2><ScheduleTable :result="r" :rate="draft.input.policy.interestRate" :payout-date="draft.plan.payoutDate" /></template>
@@ -67,7 +76,7 @@ const all = computed(() => draft.passed === draft.gates.length)
       </section>
     </div>
     <StepBar :back="{ to: '/me', label: 'ข้อมูลของฉัน' }">
-      <template #top><MoveEffect v-if="draft.move" :key="moveKey" class="move-in pb-2" :move="draft.move" /></template>
+      <template #top><MoveEffect v-if="draft.move && fresh" :key="moveKey" class="move-in pb-2" :move="draft.move" /></template>
       <dl class="flex justify-center gap-4 sm:gap-10 leading-tight">
         <div><dt class="text-sm muted">{{ r.stages.length > 1 ? 'ค่างวดสูงสุด' : 'ค่างวด' }}</dt><dd class="font-semibold"><TweenNumber :value="r.peakInstallment" /></dd></div>
         <div class="hidden sm:block"><dt class="text-sm muted">เข้ากระเป๋า</dt><dd class="font-semibold" :class="{ 'text-error': r.netCash < 0 }"><TweenNumber :value="r.netCash" /></dd></div>

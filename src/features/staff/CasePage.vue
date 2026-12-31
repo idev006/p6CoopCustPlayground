@@ -48,13 +48,14 @@ async function record() { if (await run('record', 'บันทึกแล้�
 </script>
 <template>
   <StaffFrame :request="r" :current="stage" :now="stage ? 'ดูยอดบัญชีและยอดโอนก่อนบันทึก' : 'เทียบตัวเลขลูกค้ากับเอกสารจริงทีละบรรทัด'" :goal="stage ? 'บันทึกและได้เลขที่สัญญา' : 'ยืนยันให้ครบทุกรายการ'">
-    <div class="wrap py-6 grid lg:grid-cols-[1.7fr_1fr] gap-6 items-start">
-      <div class="grid gap-6 min-w-0">
+    <div class="wrap py-6 grid grid-cols-1 lg:grid-cols-[1.7fr_1fr] gap-6 items-start">
+      <div class="grid grid-cols-1 gap-6 min-w-0">
         <header>
           <div class="flex flex-wrap items-center gap-3"><span class="num">{{ r.id }}</span><StatusBadge :status="r.status" /></div>
           <h1 class="!text-2xl sm:!text-3xl mt-1">{{ r.input.member.name }}</h1>
           <p class="muted">ขอกู้ {{ baht(r.input.plan.amount) }} บาท ผ่อน {{ termText(r.input.plan.years) }}<template v-if="r.input.member.unit"> · {{ r.input.member.unit }}</template></p>
           <StageList :result="now" class="mt-1" />
+          <p class="mt-1">ผู้ค้ำประกัน: {{ [r.input.member.guarantor1, r.input.member.guarantor2].filter((x) => x?.trim()).join(' และ ') || 'ยังไม่ระบุ' }}</p>
         </header>
 
         <div v-if="r.status === 'submitted'" class="panel flex flex-wrap items-center justify-between gap-4">

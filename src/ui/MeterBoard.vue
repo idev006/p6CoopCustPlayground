@@ -10,7 +10,7 @@ const text = (m) => ({
   monthly: `จ่ายหนี้เดือนละ ${baht(m.value)}`, cost: `ดอกเบี้ย+เบี้ย ${baht(m.value)}`,
   cash: m.value < 0 ? `ยังขาด ${baht(-m.value)}` : `เหลือ ${baht(m.value)}`,
 }[m.id])
-const limit = (m) => (m.id === 'cash' ? (m.target ? `ต้องการ ${baht(m.target)}` : 'ไม่ติดลบก็พอ') : m.best == null ? 'ยังไม่มีแผนที่ผ่าน' : `ดีสุด ${baht(m.best)}`)
+const limit = (m) => (m.id === 'cash' ? (m.target ? `ต้องการ ${baht(m.target)}` : 'ไม่ติดลบก็พอ') : m.best == null ? 'ยังไม่มีแผนที่ผ่าน' : `แผนที่ผ่านครบ ทำได้ดีสุด ${baht(m.best)}`)
 const rows = computed(() => props.meters.map((m) => ({ ...m, label: LABEL[m.id], text: text(m), limit: limit(m), pct: Math.round(m.fill * 100) })))
 </script>
 <template>

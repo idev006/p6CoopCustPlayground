@@ -4,6 +4,7 @@ import { calculateLoan } from '../domain/loan.js'
 import { GENDERS } from '../domain/insurance.js'
 import { GOALS, evaluateGates } from '../domain/gates.js'
 import { describeMove, readBoard } from '../domain/game.js'
+import { fixedLast, monthsOf } from '../domain/repayment.js'
 import { suggestPlan, termOptions } from '../domain/solver.js'
 import { toISO, yearBE } from '../domain/dates.js'
 import { clone } from '../domain/clone.js'
@@ -14,8 +15,9 @@ import { usePolicy } from './policy.js'
 
 const endOfLastMonth = () => { const d = new Date(); return toISO(new Date(d.getFullYear(), d.getMonth(), 0)) }
 const inTwoWeeks = () => { const d = new Date(); return toISO(new Date(d.getFullYear(), d.getMonth(), d.getDate() + 14)) }
+const MAX_SAVED = 3
 const newPlan = (over = {}) => {
-  const p = { goal: 'lighter', wantCash: 50000, amount: 500000, years: 10, payoutDate: inTwoWeeks(), insuranceMode: 'full', steps: [], ...over }
+  const p = { goal: 'lighter', wantCash: 50000, amount: 500000, years: 10, payoutDate: inTwoWeeks(), insuranceMode: 'full', steps: [], lastAmount: null, ...over }
   return GOALS[p.goal] ? p : { ...p, goal: 'lighter' } // ร่างเก่าใช้เป้าหมายที่เลิกแล้ว
 }
 
@@ -33,6 +35,8 @@ export const useDraft = defineStore('draft', () => {
 
   const input = computed(() => ({ member: member.value, debts: debts.value, plan: plan.value, policy: policyStore.policy }))
   const result = computed(() => calculateLoan(input.value))
+  // คงยอดช่วงสุดท้าย: จำนวนงวดเป็นผลลัพธ์ เขียนกลับให้แถบเลื่อนและคำขอเห็นเลขเดียวกัน
+  watch(() => (fixedLast(plan.value) != null && !result.value.stageIssue ? result.value.months : null), (n) => { if (n && n !== monthsOf(plan.value)) plan.value.years = n / 12 })
   const gates = computed(() => evaluateGates(result.value, input.value))
   const passed = computed(() => gates.value.filter((g) => g.ok).length)
   const board = computed(() => readBoard(input.value, result.value, gates.value))
@@ -43,7 +47,10 @@ export const useDraft = defineStore('draft', () => {
     const age = yearBE(clock.today()) - Number(member.value.birthYear || 0)
     if (!member.value.name?.trim()) e.name = 'กรอกชื่อ-สกุล'
     if (!GENDERS[member.value.gender]) e.gender = 'เลือกเพศ เพราะเบี้ยประกันต่างกันมาก'
-    if (!(age >= 18 && age <= policyStore.policy.maxEndAge)) e.birthYear = 'กรอกปีเกิดเป็น พ.ศ. เช่น 2525'
+    if (!(age >= 18 && age <= policyStore.policy.maxEndAge)) {
+      const be = Number(member.value.birthYear) + 543, ageBE = yearBE(clock.today()) - be
+      e.birthYear = ageBE >= 18 && ageBE <= policyStore.policy.maxEndAge ? `กรอกเป็น พ.ศ. ค.ศ. ${member.value.birthYear} คือ พ.ศ. ${be}` : 'กรอกปีเกิดเป็น พ.ศ. เช่น 2525'
+    }
     if (!(member.value.salary > 0)) e.salary = 'กรอกเงินเดือนรวมเงินเพิ่ม'
     debts.value.forEach((d) => {
       if (!(d.balance > 0)) e[`debt.${d.id}`] = 'กรอกยอดคงเหลือ หรือลบรายการนี้'
@@ -105,13 +112,19 @@ export const useDraft = defineStore('draft', () => {
 
   function suggest(kind) {
     const s = suggestPlan(input.value, kind)
-    if (s) Object.assign(plan.value, s, kind === 'fit' ? {} : { steps: [] })
+    if (s && !s.issue) Object.assign(plan.value, s, kind === 'fit' ? {} : { steps: [], lastAmount: null })
     return s
   }
   function keepPlan() {
-    const label = 'ABCDEFGHIJ'.split('').find((c) => !saved.value.some((s) => s.label === c)) ?? '?'
-    saved.value = [...saved.value.slice(-2), { label, plan: clone(plan.value), debts: clone(debts.value) }]
-    return label
+    const key = (s) => JSON.stringify([s.plan, s.debts])
+    const now = { plan: clone(plan.value), debts: clone(debts.value) }
+    const same = saved.value.find((s) => key(s) === key(now))
+    if (same) return { label: same.label, status: 'same' }
+    // ไม่ลบแผนเก่าแทนลูกค้า ให้เลือกเองว่าจะทิ้งแผนไหน
+    if (saved.value.length >= MAX_SAVED) return { label: null, status: 'full' }
+    const label = 'ABC'.split('').find((c) => !saved.value.some((s) => s.label === c))
+    saved.value = [...saved.value, { label, ...now }].sort((a, b) => a.label.localeCompare(b.label))
+    return { label, status: 'saved' }
   }
   const usePlan = (s) => {
     plan.value = newPlan({ ...clone(s.plan), payoutDate: plan.value.payoutDate })

@@ -26,9 +26,11 @@ export function buildSchedule(principal, installment, annualRate) {
 
 export function summarizeSchedule(principal, installment, annualRate) {
   const rows = buildSchedule(principal, installment, annualRate)
-  if (!rows) return { totalInterest: Infinity, actualMonths: Infinity }
-  return { totalInterest: round2(rows.reduce((t, r) => t + r.interest, 0)), actualMonths: rows.length }
+  if (!rows) return { totalInterest: Infinity, actualMonths: Infinity, lastPayment: 0 }
+  return { totalInterest: round2(rows.reduce((t, r) => t + r.interest, 0)), actualMonths: rows.length, lastPayment: rows[rows.length - 1]?.payment ?? 0 }
 }
+
+export const totalOf = (rows) => Object.fromEntries(['payment', 'interest', 'principal'].map((k) => [k, round2(rows.reduce((t, r) => t + r[k], 0))]))
 
 export function byYear(rows) {
   const years = []

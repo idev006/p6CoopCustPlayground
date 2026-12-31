@@ -1,5 +1,5 @@
 <script setup>
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useDraft } from '../../stores/draft.js'
 import { useRequests } from '../../stores/requests.js'
@@ -17,6 +17,7 @@ const session = useSession()
 const requests = useRequests()
 const { show } = useToast()
 const wipe = ref(null)
+const returned = computed(() => requests.rows.find((r) => r.status === 'returned'))
 const demoFlow = flowOf({ ownPayoff: 0, externalPayoff: 640000, sharesToBuy: 150000, premium: 30000, netCash: 180000 })
 const journey = [
   { label: 'ลองเล่น', who: 'ลูกค้า', icon: 'sliders', text: 'ปรับจนได้แผนที่พอใจ แล้วกดส่ง' },
@@ -44,6 +45,7 @@ async function clearAll() { await requests.clearAll(); draft.started = false; sh
           <button v-if="draft.started" type="button" class="btn btn-accent btn-lg" @click="resume">{{ draft.ready ? 'เล่นแผนเดิมต่อ' : 'ตอบคำถามต่อ' }}</button>
           <button type="button" class="btn btn-lg" :class="draft.started ? 'btn-outline text-white border-white/60 hover:bg-white/12 hover:border-white' : 'btn-accent'" @click="start()">{{ draft.started ? 'เริ่มใหม่ด้วยข้อมูลของฉัน' : 'เริ่มด้วยข้อมูลของฉัน' }}</button>
         </div>
+        <router-link v-if="returned" :to="`/track/${returned.id}`" class="mt-4 flex items-center gap-2 rounded-lg bg-warning text-warning-content p-3 font-medium"><Icon name="pin" />คำขอ {{ returned.id }} ถูกส่งกลับ แตะดูว่าต้องแก้อะไร</router-link>
         <router-link v-if="requests.rows.length" to="/track" class="inline-flex items-center gap-1.5 min-h-11 mt-3 underline underline-offset-4"><Icon name="pin" />ดูคำขอที่ส่งไปแล้ว {{ requests.rows.length }} ใบ</router-link>
       </div>
       <CoinFlow :flow="demoFlow" :total="1000000" />

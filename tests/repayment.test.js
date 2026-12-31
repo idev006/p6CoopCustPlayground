@@ -3,8 +3,11 @@ import { calculateLoan } from '../src/domain/loan.js'
 import { evaluateGates } from '../src/domain/gates.js'
 import { describeMove, readBoard } from '../src/domain/game.js'
 import { DEFAULT_POLICY } from '../src/domain/policy.js'
-import { MAX_STAGES, splitLastStage } from '../src/domain/repayment.js'
-import { buildSchedule } from '../src/domain/schedule.js'
+import { MAX_STAGES, roundPlan, splitLastStage } from '../src/domain/repayment.js'
+import { readBoard } from '../src/domain/game.js'
+import { round2 } from '../src/domain/money.js'
+import { suggestPlan } from '../src/domain/solver.js'
+import { buildSchedule, totalOf } from '../src/domain/schedule.js'
 
 const policy = { ...DEFAULT_POLICY }
 const ctx = (plan = {}) => ({
@@ -41,7 +44,7 @@ describe('ผ่อนหลายช่วง', () => {
     expect(readBoard(ctx({ steps: [{ amount: 5000, months: 60 }] })).mission.done).toBe(false)
   })
   it.each([
-    ['ไม่พอดอกเบี้ย', [{ amount: 4166.67, months: 12 }], 0, 'ดอกเบี้ย'],
+    ['ไม่พอดอกเบี้ย', [{ amount: 4100, months: 12 }], 0, 'ดอกเบี้ย'],
     ['งวดรวมเกิน', [{ amount: 9000, months: 60 }, { amount: 9000, months: 60 }], 1, 'งวดรวมเกิน'],
     ['หนี้หมดก่อน', [{ amount: 100000, months: 24 }], 0, 'หนี้หมดตั้งแต่งวดที่ 11'],
     ['ไม่กรอกงวด', [{ amount: 9000, months: null }], 0, 'อย่างน้อย 1 งวด'],
@@ -59,6 +62,60 @@ describe('ผ่อนหลายช่วง', () => {
       expect(steps.length).toBeLessThan(MAX_STAGES)
     }
   })
+})
+
+describe('ปัดสตางค์แบบ Excel', () => {
+  it('ครึ่งสตางค์ปัดขึ้นทุกครั้ง', () => {
+    expect(round2((34.8 * 0.05) / 12)).toBe(0.15)
+    expect([round2(1.005), round2(-1.005), round2(0.1449), round2(null), Object.is(round2(-0), 0) || round2(-0) === 0]).toEqual([1.01, -1.01, 0.14, 0, true])
+    // ยอด 120, 360, 600 … สตางค์ ดอกเบี้ย 5%/12 ลงครึ่งสตางค์พอดีทุกยอด
+    for (let k = 0; k < 200000; k += 7) expect(round2((((240 * k + 120) / 100) * 0.05) / 12)).toBe((k + 1) / 100)
+  })
+})
+
+describe('คงยอดช่วงสุดท้ายที่กำหนดเอง', () => {
+  const steps = [{ amount: 5000, months: 36 }, { amount: 7000, months: 24 }]
+  it.each([[500000, 90, 6695.16], [700000, 125, 4285.9], [800000, 144, 8316.73], [1000000, 189, 2593.84]])('กู้ %i: 5,000/7,000/9,000 หมดงวดที่ %i', (amount, months, lastPayment) => {
+    const r = calc({ amount, steps, lastAmount: 9000 })
+    expect(r).toMatchObject({ stageIssue: null, months, actualMonths: months, lastPayment, peakInstallment: 9000, coverYears: Math.ceil(months / 12) })
+    expect(r.stages.at(-1)).toEqual({ from: 61, to: months, months: months - 60, amount: 9000 })
+    expect(calc({ amount, steps, lastAmount: 9000, years: 3 })).toEqual(r) // จำนวนงวดเดิมไม่มีผล
+  })
+  it.each([[300000, 9000, 1, 'หนี้หมดตั้งแต่'], [1200000, 9000, 0, 'ดอกเบี้ย'], [700000, 0, 2, 'ดอกเบี้ย'], [700000, 2200, 2, 'เกิน 600 งวด']])('กู้ %i คงยอด %i บอกช่วงที่ผิด', (amount, lastAmount, at, text) => {
+    const { stageIssue } = calc({ amount, steps, lastAmount })
+    expect(stageIssue.at).toBe(at); expect(stageIssue.text).toContain(text)
+  })
+  it('ผ่อนนานเกินเกณฑ์ ใช้คำนวณได้แต่ไม่ผ่านเกณฑ์งวด', () => {
+    const c = ctx({ amount: 1000000, steps, lastAmount: 5000 }), r = calculateLoan(c)
+    expect(r.months).toBeGreaterThan(240)
+    expect(evaluateGates(r, c).find((g) => g.id === 'age')).toMatchObject({ ok: false, fix: 'เพิ่มค่างวดช่วงสุดท้าย' })
+  })
+  it('กู้แค่พอดี คงยอดทุกช่วงและเงินพอ', () => {
+    const c = ctx({ steps, lastAmount: 9000, goal: 'cash', wantCash: 300000 }), s = suggestPlan(c, 'fit')
+    const r = calculateLoan({ ...c, plan: { ...c.plan, ...s } })
+    expect(r.netCash).toBeGreaterThanOrEqual(300000)
+    expect(r.months).toBe(Math.round(s.years * 12))
+  })
+  it.each([[9000], [null]])('กู้แค่พอดี ไม่เสนอวงเงินที่ช่วงค่างวดผ่อนไม่ไหว (ช่วงสุดท้าย %s)', (lastAmount) => {
+    const s = suggestPlan(ctx({ steps, lastAmount, goal: 'cash', wantCash: 1500000 }), 'fit')
+    expect(s.issue).toMatchObject({ at: 0 }); expect(s.years).toBeUndefined()
+  })
+  it('ภารกิจเงินก้อน: วงเงินที่พอดีคิดจากช่วงผ่อนจริง กู้เกินหนึ่งขั้นไม่นับว่าสำเร็จ', () => {
+    const c = ctx({ steps, lastAmount: 9000, goal: 'cash', wantCash: 300000 }), s = suggestPlan(c, 'fit')
+    const at = (amount) => readBoard({ ...c, plan: { ...c.plan, amount } }).mission.done
+    expect([at(s.amount), at(s.amount + 10000)]).toEqual([true, false])
+  })
+  it('ค่างวดที่ลูกค้าพิมพ์เองปัดขึ้นเต็มหลักร้อยทุกช่วง', () => {
+    const odd = calc({ amount: 700000, steps: [{ amount: 4950, months: 36 }, { amount: 6901, months: 24 }], lastAmount: 8999.5 })
+    expect(odd.stages.map((s) => s.amount)).toEqual([5000, 7000, 9000])
+    expect(roundPlan({ steps: [{ amount: 4950, months: 36 }], lastAmount: 8999.5 }, policy)).toMatchObject({ steps: [{ amount: 5000 }], lastAmount: 9000 })
+  })
+  it('ตารางผ่อน: ค่างวด = ดอกเบี้ย + เงินต้น ทุกแถว และผลรวมเงินต้นเท่าวงเงิน', () => {
+    const rows = buildSchedule(700000, calc({ amount: 700000, steps, lastAmount: 9000 }).stages, 0.05), t = totalOf(rows)
+    expect(rows.every((r) => round2(r.interest + r.principal) === r.payment)).toBe(true)
+    expect(t).toEqual({ principal: 700000, interest: 228285.9, payment: 928285.9 })
+  })
+  it('ผ่อนเท่ากันทุกงวด ไม่สนยอดที่ค้างไว้', () => expect(calc({ lastAmount: 9000 })).toEqual(calc()))
 })
 
 describe('เลือกจำนวนงวด', () => {

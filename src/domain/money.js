@@ -1,5 +1,9 @@
 // ชั้น Domain: ฟังก์ชันบริสุทธิ์ ไม่รู้จัก Vue, localStorage หรือ API ใด ๆ
-export const round2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100
+/** เทียบเท่า ROUND(x,2) ใน Excel: ครึ่งสตางค์ปัดออกจากศูนย์เสมอ แม้เลขทศนิยมของเครื่องจะเก็บ 0.145 เป็น 0.14499… */
+export const round2 = (n) => {
+  const x = Number(n) || 0
+  return (Math.sign(x) * Math.round(Math.abs(x) * 100 * (1 + 1e-14))) / 100
+}
 export const nn = (n) => Math.max(0, Number(n) || 0)
 export const sum = (list, pick = (x) => x) => round2(list.reduce((t, x) => t + (Number(pick(x)) || 0), 0))
 

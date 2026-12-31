@@ -3,7 +3,8 @@
 import { evaluateGates } from './gates.js'
 import { calculateLoan } from './loan.js'
 import { nn, round2 } from './money.js'
-import { LOAN_STEP, bestOf, cashTarget, legalPlans } from './solver.js'
+import { fixedLast } from './repayment.js'
+import { LOAN_STEP, bestOf, cashTarget, legalPlans, smallestLoanFor } from './solver.js'
 
 /** ราคาที่จ่ายให้สัญญาใหม่ นอกจากเงินต้น */
 export const costOf = (r) => round2(r.totalInterest + r.premium)
@@ -38,7 +39,11 @@ export function readBoard(ctx, result = calculateLoan(ctx), gates = evaluateGate
   const goal = ctx.plan.goal
   const aim = bestOf(plans, goal, nn(ctx.plan.years))
   let gap, near
-  if (goal === 'cash') { gap = round2(result.amount - aim.amount); near = gap <= LOAN_STEP }
+  if (goal === 'cash') { 
+    // แบ่งช่วงแล้วเบี้ยเปลี่ยน วงเงินที่พอดีจึงต้องหาจากแผนที่แบ่งช่วงจริง ไม่ใช่แผนเท่ากันทุกงวด
+    const enough = ctx.plan.steps?.length && !result.stageIssue ? smallestLoanFor(ctx, target) : null
+    gap = round2(result.amount - (enough ?? aim.amount)); near = gap < LOAN_STEP
+  }
   else if (goal === 'cheap') { gap = round2(costOf(result) - best.cost); near = gap <= Math.max(1000, best.cost * 0.01) }
   else { gap = round2(result.debtAfter - best.monthly); near = gap <= ctx.policy.roundStep }
   const done = passed && near
@@ -61,7 +66,8 @@ export function describeMove(before, after) {
   const causes = []
   if (nn(a.years) !== nn(b.years)) causes.push({ kind: 'years', delta: nn(b.years) - nn(a.years) })
   if (nn(a.amount) !== nn(b.amount)) causes.push({ kind: 'amount', delta: nn(b.amount) - nn(a.amount) })
-  if (JSON.stringify(a.steps ?? []) !== JSON.stringify(b.steps ?? [])) causes.push({ kind: 'steps', split: !!b.steps?.length })
+  const shape = (p) => JSON.stringify([p.steps ?? [], fixedLast(p)])
+  if (shape(a) !== shape(b)) causes.push({ kind: 'steps', split: !!b.steps?.length })
   if (a.insuranceMode !== b.insuranceMode) causes.push({ kind: 'insurance', topup: b.insuranceMode === 'topup' })
   if (a.payoutDate !== b.payoutDate) causes.push({ kind: 'date' })
   const strip = (d) => JSON.stringify({ ...d, close: null })
@@ -78,8 +84,10 @@ export function describeMove(before, after) {
   const from = calculateLoan(start), to = calculateLoan(after)
   const oldGates = evaluateGates(from, start), newGates = evaluateGates(to, after)
   const flipped = (ok) => newGates.filter((g) => g.ok === ok && (oldGates.find((o) => o.id === g.id)?.ok ?? true) !== ok).map((g) => g.label)
+  // ช่วงที่ใช้ไม่ได้คิดแบบเท่ากันทุกงวดไปก่อน ผลต่างจึงไม่มีความหมาย
+  const invalid = !!(from.stageIssue || to.stageIssue)
   return {
-    causes,
+    causes, invalid,
     monthly: round2(to.debtAfter - from.debtAfter), cost: round2(costOf(to) - costOf(from)), cash: round2(to.netCash - from.netCash),
     passed: flipped(true), failed: flipped(false),
   }

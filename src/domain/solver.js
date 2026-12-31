@@ -2,6 +2,7 @@
 import { calculateLoan } from './loan.js'
 import { evaluateGates } from './gates.js'
 import { nn } from './money.js'
+import { fixedLast } from './repayment.js'
 
 export const LOAN_STEP = 10000
 const STEP = LOAN_STEP
@@ -67,8 +68,20 @@ export function bestOf(plans, goal, years) {
   return least(plans, (p) => p.r.debtAfter)
 }
 
+/** วงเงินพอแล้ว แต่ช่วงค่างวดที่ลูกค้ากำหนดต้องผ่อนวงเงินนั้นไหวด้วย ไม่ไหวคืน issue แทนแผน */
+const payable = (ctx, s) => {
+  const r = calculateLoan({ ...ctx, plan: { ...ctx.plan, ...s } })
+  return r.stageIssue ? { amount: s.amount, issue: r.stageIssue } : { amount: s.amount, years: fixedLast(ctx.plan) != null ? r.years : s.years }
+}
+
 /** kind: 'fit' = วงเงินพอดีที่จำนวนปีเดิม, นอกนั้นคือชื่อภารกิจ */
 export function suggestPlan(ctx, kind) {
+  // คงยอดช่วงสุดท้ายไว้: จำนวนงวดขยับตามวงเงิน จึงหาวงเงินจากแผนที่แบ่งช่วงจริง
+  if (kind === 'fit' && fixedLast(ctx.plan) != null) {
+    const amount = smallestLoanFor(ctx, cashTarget(ctx))
+    return amount && payable(ctx, { amount, years: ctx.plan.years })
+  }
   const s = kind === 'fit' ? fitAt(ctx, Math.min(ctx.plan.years, maxYearsFor(ctx))) : bestOf(legalPlans(ctx), kind, nn(ctx.plan.years))
-  return s && { years: s.years, amount: s.amount }
+  if (!s) return s
+  return kind === 'fit' ? payable(ctx, { years: s.years, amount: s.amount }) : { years: s.years, amount: s.amount }
 }

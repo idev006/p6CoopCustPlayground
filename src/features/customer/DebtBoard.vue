@@ -96,8 +96,8 @@ onBeforeUnmount(() => { hold = null; cancelAnimationFrame(frame); removeEventLis
             :class="{ 'is-dragging': drag?.id === d.id }" :style="drag?.id === d.id ? { transform: `translate(${drag.dx}px, ${drag.dy}px) rotate(1.5deg)` } : null"
             @pointerdown="down($event, d)" @pointermove="move" @pointerup="up" @pointercancel="cancel" @lostpointercapture="cancel">
             <span data-grip class="grid place-items-center w-11 self-stretch shrink-0 touch-none muted" aria-hidden="true"><Icon name="grip" class="[stroke-width:3]" /></span>
-            <span class="flex-1 min-w-0 leading-tight py-1.5">{{ nameOf(d) }}<span class="block text-sm muted num">เดือนละ {{ baht(d.monthly) }}</span></span>
-            <span class="num font-medium">{{ baht(d.balance - (d.shareOffset || 0)) }}</span>
+            <span class="flex-1 min-w-0 leading-tight py-1.5">{{ nameOf(d) }}<span class="block text-sm muted num">เดือนละ {{ baht(d.monthly) }}</span><span v-if="z.close && d.shareOffset > 0" class="block text-sm muted num">หนี้ {{ baht(d.balance) }} หักหุ้นที่นั่น {{ baht(d.shareOffset) }} (ต้องลาออก)</span></span>
+            <span class="num font-medium">{{ baht(z.close ? Math.max(0, d.balance - (d.shareOffset || 0)) : d.balance) }}</span>
             <label class="grid place-items-center size-11 -mr-1 shrink-0 cursor-pointer"><input type="checkbox" class="toggle toggle-primary" :checked="d.close" :aria-label="`ปิด${nameOf(d)}ด้วยเงินกู้นี้`" @change="setClose(d, $event.target.checked)" /></label>
           </li>
           <li v-if="!listOf(z.close).length" class="grid place-items-center min-h-14 text-sm muted text-center">{{ z.empty }}</li>

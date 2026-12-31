@@ -30,13 +30,18 @@ const to = (id) => ({ name: 'profile', query: { q: id } })
 const back = computed(() => (editing.value ? { to: to(DONE), label: 'สรุปข้อมูล' } : at.value === 0 || !q.value ? { to: '/', label: 'หน้าแรก' } : { to: to(QUESTIONS[at.value - 1].id), label: 'ข้อก่อนหน้า' }))
 const nextLabel = computed(() => (!q.value ? 'ลองเล่น' : editing.value ? 'เสร็จแล้ว' : q.value.id === 'debt' && !draft.debts.length ? 'ไม่มีหนี้' : 'ถัดไป'))
 const age = computed(() => yearBE(clock.today()) - m.birthYear)
+// ไม่บังคับแก้ เพราะบางคนจ่ายหนี้เกินเงินเดือนจริง แต่ส่วนใหญ่มาจากพิมพ์ศูนย์เกินหรือขาด
+const doubt = computed(() => {
+  const out = draft.debts.reduce((t, d) => t + (d.monthly || 0), 0) + (m.otherDeductions || 0) + (m.monthlyShare || 0)
+  return m.salary > 0 && out > m.salary ? `รายจ่ายรวมเดือนละ ${baht(out)} บาท มากกว่าเงินเดือน ${baht(m.salary)} บาท ดูว่าพิมพ์เลขศูนย์เกินหรือขาดไหม` : ''
+})
 const debtName = (d) => d.lender || DEBT_TYPES[d.type].label
 const answers = computed(() => ({
   name: [m.name, m.unit, m.memberNo && `เลขสมาชิก ${m.memberNo}`],
   age: [m.birthYear && `พ.ศ. ${m.birthYear} อายุ ${age.value} ปี`, GENDERS[m.gender]],
   pay: [m.salary > 0 && `${baht(m.salary)} บาท`, m.otherDeductions > 0 && `หักอื่นในสลิป ${baht(m.otherDeductions)} บาท`],
   share: [m.shares > 0 ? `หุ้น ${baht(m.shares)} บาท` : 'ยังไม่มีหุ้น', `ส่งเดือนละ ${baht(m.monthlyShare)} บาท`, m.existingInsurance > 0 && `ทุนประกันเดิม ${baht(m.existingInsurance)} บาท`],
-  debt: draft.debts.length ? draft.debts.map((d) => `${debtName(d)} เหลือ ${baht(d.balance)} ส่งเดือนละ ${baht(d.monthly)} บาท`) : ['ไม่มีหนี้'],
+  debt: draft.debts.length ? draft.debts.map((d) => `${debtName(d)} เหลือ ${baht(d.balance)} ส่งเดือนละ ${baht(d.monthly)} บาท${d.shareOffset > 0 ? ` มีหุ้นที่นั่น ${baht(d.shareOffset)} บาท` : ''}`) : ['ไม่มีหนี้'],
 }))
 
 const heading = ref(null)
@@ -112,7 +117,8 @@ async function next() {
               <FieldRow label="ทุนประกันเดิม" hint="ถ้ามีกรมธรรม์จากสัญญาเก่า ไม่มีใส่ 0"><MoneyInput v-model="m.existingInsurance" /></FieldRow>
             </div>
             <DebtEditor v-else-if="q" :show-errors="checked" />
-            <dl v-else>
+            <p v-if="!q && doubt" role="status" class="rounded-lg bg-warning text-warning-content p-3 mb-4">{{ doubt }}</p>
+            <dl v-if="!q">
               <div v-for="x in QUESTIONS" :key="x.id" class="flex items-start gap-3 py-3 border-t border-base-300">
                 <div class="flex-1 min-w-0">
                   <dt class="text-sm muted">{{ x.short }}</dt>

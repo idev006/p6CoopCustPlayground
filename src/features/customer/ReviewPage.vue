@@ -18,6 +18,7 @@ const router = useRouter()
 const { attempt } = useToast()
 const agreed = ref(false)
 const r = computed(() => draft.result)
+const waiting = computed(() => (draft.editingId ? null : requests.rows.find((x) => ['submitted', 'reviewing', 'verified'].includes(x.status) && x.input.member.name === draft.member.name)))
 const blocked = computed(() => (r.value.netCash < 0 ? 'เงินกู้ยังไม่พอ กลับไปปรับก่อน' : r.value.stageIssue ? `ช่วงผ่อนที่ ${r.value.stageIssue.at + 1} ยังใช้ไม่ได้ กลับไปแก้ก่อน` : ''))
 async function send() {
   const actor = { role: 'customer', name: draft.member.name }
@@ -30,6 +31,7 @@ async function send() {
 <template>
   <CustomerFrame :current="2" now="อ่านแผนอีกครั้งก่อนส่ง" goal="ส่งให้เจ้าหน้าที่ตรวจกับเอกสารจริง">
     <div class="wrap py-6 grid gap-6">
+      <p v-if="waiting" role="status" class="rounded-box bg-warning text-warning-content p-4">คุณส่งคำขอ {{ waiting.id }} ไปแล้ว และเจ้าหน้าที่ยังทำไม่เสร็จ ถ้าส่งอีกจะเป็นคำขอใหม่อีกใบ <router-link :to="`/track/${waiting.id}`" class="underline underline-offset-4 font-medium whitespace-nowrap">ดูคำขอเดิม</router-link></p>
       <section class="panel">
         <h1 class="!text-2xl sm:!text-3xl">กู้ {{ baht(r.amount) }} บาท ผ่อน {{ termText(r.years) }} {{ r.stages.length > 1 ? 'เริ่มเดือนละ' : 'เดือนละ' }} {{ baht(r.installment) }} บาท</h1>
         <StageList :result="r" class="mt-2" />

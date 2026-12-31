@@ -1,5 +1,6 @@
 // "ด่าน" ที่ทำให้ลูกค้ารู้ว่าแผนตอนนี้ใกล้เป้าหมายแค่ไหน
 import { nn } from './money.js'
+import { fixedLast } from './repayment.js'
 
 export const GOALS = {
   lighter: { label: 'ผ่อนเบาที่สุด', hint: 'จ่ายหนี้ต่อเดือนให้น้อยที่สุด' },
@@ -14,7 +15,7 @@ export function evaluateGates(result, { plan, policy }) {
   const gates = [
     {
       id: 'cash', label: result.closing.length ? 'เงินกู้พอปิดหนี้ที่เลือก' : 'เงินกู้พอค่าหุ้นและประกัน',
-      ok: result.netCash >= 0, fix: 'เพิ่มวงเงิน หรือเลือกปิดหนี้น้อยลง', value: result.netCash, unit: 'baht',
+      ok: result.netCash >= 0, fix: 'กดปุ่ม “กู้แค่พอดี” ในหน้าลองเล่น หรือเลือกปิดหนี้น้อยลง', value: result.netCash, unit: 'baht',
     },
     {
       id: 'salary', label: `เงินเดือนเหลืออย่างน้อย ${policy.minSalaryLeftPct}%`,
@@ -22,7 +23,7 @@ export function evaluateGates(result, { plan, policy }) {
     },
     {
       id: 'age', label: `ผ่อน ${min}–${max} งวด และจบอายุไม่เกิน ${policy.maxEndAge} ปี`,
-      ok: inRange && result.endAge <= policy.maxEndAge, fix: result.months < min ? 'เพิ่มจำนวนงวด' : 'ลดจำนวนงวด', value: result.endAge, unit: 'age',
+      ok: inRange && result.endAge <= policy.maxEndAge, fix: fixedLast(plan) != null ? (result.months < min ? 'ลดค่างวดช่วงสุดท้าย' : 'เพิ่มค่างวดช่วงสุดท้าย') : result.months < min ? 'เพิ่มจำนวนงวด' : 'ลดจำนวนงวด', value: result.endAge, unit: 'age',
     },
   ]
   gates.push(

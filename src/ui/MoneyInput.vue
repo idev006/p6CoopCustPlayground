@@ -7,22 +7,29 @@ const emit = defineEmits(['commit'])
 const fmt = (n) => (n == null || n === '' ? '' : props.plain ? String(n) : Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 }))
 const text = ref(fmt(model.value))
 let focused = false
-watch(model, (v) => { if (!focused) text.value = fmt(v) })
+// model.value ฝั่งลูกอัปเดตหลังแม่วาดใหม่ จึงจำค่าล่าสุดไว้เอง ออกจากช่องเร็วแค่ไหนก็ไม่ได้ค่าเก่า
+let latest = model.value
+const put = (v) => { latest = v; model.value = v }
+watch(model, (v) => { latest = v; if (!focused) text.value = fmt(v) })
 const parse = () => {
   const s = text.value.replace(/[^\d.]/g, '')
   return s === '' ? null : Math.round(Number(s) * 100) / 100 || 0
 }
-const onInput = (e) => { text.value = e.target.value; const n = parse(); model.value = n == null ? null : Math.min(props.max, n) }
+// แตะครั้งแรก = พิมพ์ทับค่าเดิม ไม่งั้นเลขเดิมต่อท้าย เช่นแตะหน้า 0 แล้วพิมพ์ 60000 กลายเป็น 600,000 แตะซ้ำเพื่อแก้เฉพาะหลัก
+let fresh = false
+const onFocus = () => { focused = true; fresh = true; if (model.value === 0) text.value = '' }
+const onClick = (e) => { if (fresh && e.target.selectionStart === e.target.selectionEnd) e.target.select(); fresh = false }
+const onInput = (e) => { fresh = false; text.value = e.target.value; const n = parse(); put(n == null ? null : Math.min(props.max, n)) }
 const onBlur = () => {
   focused = false
-  if (model.value != null && model.value < props.min) model.value = props.min
-  text.value = fmt(model.value)
-  emit('commit', model.value)
+  if (latest != null && latest < props.min) put(props.min)
+  text.value = fmt(latest)
+  emit('commit', latest)
 }
 </script>
 <template>
   <label class="input w-full h-11 text-base" :class="{ 'input-error': invalid }">
-    <input :id="id" :aria-label="label" :value="text" :disabled="disabled" inputmode="decimal" autocomplete="off" class="num text-right" @focus="focused = true" @input="onInput" @blur="onBlur" />
+    <input :id="id" :aria-label="label" :value="text" :disabled="disabled" inputmode="decimal" autocomplete="off" class="num text-right" :placeholder="model === 0 ? '0' : undefined" @focus="onFocus" @click="onClick" @input="onInput" @blur="onBlur" />
     <span v-if="unit" class="muted text-sm">{{ unit }}</span>
   </label>
 </template>
