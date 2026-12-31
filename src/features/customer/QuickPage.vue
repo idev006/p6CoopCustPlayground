@@ -7,7 +7,7 @@ import { installmentDate } from '../../domain/schedule.js'
 import { useDraft } from '../../stores/draft.js'
 import { usePolicy } from '../../stores/policy.js'
 import { useQuick } from '../../stores/quick.js'
-import { baht, earlyText, thaiDate } from '../../ui/format.js'
+import { baht, earlyText, lastPayText, thaiDate } from '../../ui/format.js'
 import ConfirmDialog from '../../ui/ConfirmDialog.vue'
 import FieldRow from '../../ui/FieldRow.vue'
 import Icon from '../../ui/Icon.vue'
@@ -45,8 +45,8 @@ const next = () => (draft.started ? replace.value.open() : go())
             <label v-for="(w, k) in WAYS" :key="k" class="grid place-items-center text-center leading-tight min-h-14 px-2 rounded-lg border-2 cursor-pointer transition-colors has-focus-visible:outline-3 has-focus-visible:outline-accent" :class="f.by === k ? 'border-primary bg-primary text-primary-content font-semibold' : 'border-base-300 hover:bg-base-200'"><input v-model="f.by" type="radio" name="quick-by" :value="k" class="sr-only" />{{ w }}</label>
           </div>
           <div class="mt-3">
-            <FieldRow v-if="f.by === 'months'" label="ผ่อนกี่งวด" :hint="`${policy.minYears * 12}–${q.max} งวด`" :error="q.overAge && !q.tooOld ? `อายุของคุณผ่อนได้ไม่เกิน ${q.max} งวด` : ''"><MoneyInput v-model="f.months" plain unit="งวด" :min="policy.minYears * 12" :max="policy.maxYears * 12" /></FieldRow>
-            <FieldRow v-else label="ผ่อนไหวเดือนละ" hint="ระบบหาจำนวนงวดที่สั้นที่สุดให้" :error="q.overBudget ? `ยังไม่พอ ผ่อนนานสุด ${q.max} งวด ต้องเดือนละ ${baht(r.installment)} บาท` : ''"><MoneyInput v-model="f.budget" /></FieldRow>
+            <FieldRow v-if="f.by === 'months'" label="ผ่อนกี่งวด" :hint="`${policy.minYears * 12}–${q.tooOld ? policy.maxYears * 12 : q.max} งวด`" :error="q.overAge && !q.tooOld ? `อายุของคุณผ่อนได้ไม่เกิน ${q.max} งวด คำตอบจึงคิดที่ ${q.max} งวด` : ''"><MoneyInput v-model="f.months" plain unit="งวด" :min="policy.minYears * 12" :max="policy.maxYears * 12" /></FieldRow>
+            <FieldRow v-else label="ผ่อนไหวเดือนละ" hint="ระบบหาจำนวนงวดที่สั้นที่สุด ที่ทุกงวดไม่เกินนี้" :error="q.overBudget ? `ยังไม่พอ ผ่อนนานสุด ${q.max} งวด ต้องเดือนละ ${baht(r.installment)} บาท` : ''"><MoneyInput v-model="f.budget" /></FieldRow>
           </div>
         </fieldset>
         <div class="border-t border-base-300 pt-4 grid gap-4">
@@ -67,7 +67,7 @@ const next = () => (draft.started ? replace.value.open() : go())
           <p class="opacity-90 num">กู้ {{ baht(r.amount) }} บาท ดอกเบี้ย {{ +(r.interestRate * 100).toFixed(2) }}% ต่อปี</p>
           <p class="mt-1 text-2xl sm:text-3xl font-semibold leading-snug num">ผ่อน {{ r.months }} งวด <span class="whitespace-nowrap">งวดละ <TweenNumber :value="r.installment" /> บาท</span></p>
           <p class="mt-1 num opacity-90">งวดแรก {{ thaiDate(installmentDate(quick.payoutDate, 1)) }} งวดสุดท้าย {{ thaiDate(installmentDate(quick.payoutDate, r.actualMonths)) }} จำนวน {{ baht(r.lastPayment) }} บาท</p>
-          <p v-if="earlyText(r)" class="mt-1 num opacity-90">{{ earlyText(r) }}</p>
+          <p v-for="t in [earlyText(r), lastPayText(r)].filter(Boolean)" :key="t" class="mt-1 num opacity-90">{{ t }}</p>
           <p class="mt-3 w-fit rounded-lg bg-[#ffd98a] text-[#3d2a00] px-3 py-1 font-semibold num">ดอกเบี้ยรวม {{ baht(r.totalInterest) }}</p>
           <p v-if="q.tooOld" class="mt-2 font-medium text-[#ffd98a]">อายุ {{ r.age }} ปี เกินเกณฑ์แม้ผ่อนสั้นที่สุด ให้ปรึกษาเจ้าหน้าที่</p>
           <p v-if="q.known && r.premiumNote" class="mt-2 text-[#ffd98a]">เบี้ยประกันยังไม่แน่นอน: {{ r.premiumNote }}</p>

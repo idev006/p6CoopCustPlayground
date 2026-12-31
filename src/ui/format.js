@@ -18,7 +18,7 @@ export const stagesOf = (r) => (r.stages ? endedStages(r.stages, r.stageIssue ? 
 /** ว่าง = ผ่อนครบตามงวดที่เลือก */
 export const earlyText = (r) => (!r.stageIssue && r.actualMonths < r.months ? `ค่างวดปัดขึ้นหลักร้อย หนี้จึงหมดก่อนที่งวด ${r.actualMonths}` : '')
 /** งวดสุดท้ายรวบยอดที่เหลือ บอกเมื่อมากกว่าค่างวดปกติชัดเจน */
-export const lastPayText = (r) => (!r.stageIssue && r.lastPayment > stagesOf(r).at(-1).amount * 1.2 ? `งวดสุดท้ายจ่าย ${satang(r.lastPayment)} บาท มากกว่างวดปกติ` : '')
+export const lastPayText = (r) => (!r.stageIssue && r.lastPayment > stagesOf(r).at(-1).amount * 1.2 ? `งวดสุดท้ายจ่าย ${satang(r.lastPayment)} บาท มากกว่างวดปกติ เพราะดอกเบี้ยคิดเป็นรายวัน ยอดที่เหลือจึงมารวมที่งวดนี้` : '')
 export const peakOf = (r) => r.peakInstallment ?? r.installment
 export const payText = (r) => {
   const a = stagesOf(r).map((s) => s.amount)
@@ -29,7 +29,7 @@ export const termText = (years) => {
   return `${n} งวด (${[y && `${y} ปี`, m && `${m} เดือน`].filter(Boolean).join(' ') || '0 ปี'})`
 }
 /** ค่าของรายการตรวจเป็นข้อความ ว่าง = ยังไม่มีข้อมูล */
-export const itemText = ({ kind, value }) => (value == null || String(value).trim() === '' ? '' : kind === 'confirm' ? 'ต้องดู' : kind === 'gender' ? GENDERS[value] ?? '' : kind === 'money' ? satang(value) : String(value))
+export const itemText = ({ kind, value }) => (value == null || String(value).trim() === '' ? '' : kind === 'confirm' ? 'ต้องดู' : kind === 'gender' ? GENDERS[value] ?? '' : kind === 'money' ? satang(value) : kind === 'date' ? thaiDate(value) : String(value))
 export const gateValue = (g) => ({
   baht: `${baht(g.value)} บาท`, pct: pct(g.value), age: `อายุ ${g.value} ปี`, stage: `ช่วงที่ ${g.value} ต้องแก้`, delta: g.value === 0 ? 'เท่าเดิม' : `${signed(g.value)} บาท`,
 }[g.unit])

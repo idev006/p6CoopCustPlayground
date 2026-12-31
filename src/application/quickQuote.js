@@ -33,10 +33,13 @@ export function quickQuote(q, { policy, today, payoutDate }) {
     const p = quickParts(q, months)
     return calculateLoan({ ...p, policy, plan: { ...p.plan, payoutDate, insuranceMode: 'full', steps: [], ...(known ? {} : { premiumOverride: 0 }) } })
   }
+  const asked = Math.min(most, Math.max(min, Math.round(nn(q.months)) || min))
   const found = q.by === 'budget' ? monthsForBudget(q.amount, q.budget, policy, max) : null
-  const months = q.by === 'budget' ? found ?? max : Math.min(most, Math.max(min, Math.round(nn(q.months)) || min))
-  const result = calc(months)
+  // คำตอบต้องเป็นแผนที่ทำได้จริง อายุไม่ถึงจำนวนงวดที่ถาม ให้คิดที่จำนวนงวดนานสุดที่ผ่อนได้
+  let result = calc(q.by === 'budget' ? found ?? max : Math.min(asked, max))
+  // "ผ่อนไหวเดือนละ" รวมงวดสุดท้ายด้วย เพิ่มงวดจนยอดที่เหลือไม่เกินงบ หาไม่ได้จึงใช้แผนเดิม
+  if (found) for (let n = found, r = result; n <= max; r = calc(++n)) if (r.lastPayment <= nn(q.budget)) { result = r; break }
   const options = []
   for (let y = policy.minYears; y * 12 <= max; y++) if ([2, 3, 5, 7, 10, 12, 15, 20].includes(y) || y * 12 === max) options.push(calc(y * 12))
-  return { result, options, known, yearError, tooOld, max, overAge: months > max, overBudget: q.by === 'budget' && found == null }
+  return { result, options, known, yearError, tooOld, max, overAge: q.by !== 'budget' && asked > max, overBudget: q.by === 'budget' && found == null }
 }

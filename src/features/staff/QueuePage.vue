@@ -15,11 +15,12 @@ const count = (g) => requests.rows.filter((r) => g.has.includes(r.status)).lengt
 const rows = computed(() => requests.rows
   .filter((r) => groups[filter.value].has.includes(r.status) && `${r.id} ${r.input.member.name} ${r.input.member.unit} ${r.input.member.memberNo} ${r.input.member.phone}`.toLowerCase().includes(q.value.trim().toLowerCase()))
   .sort((a, b) => a.createdAt.localeCompare(b.createdAt)))
+const resentAt = (r) => r.history.findLast((h) => h.action === 'resubmit')?.at
 const next = { submitted: 'เปิดตรวจ', reviewing: 'ตรวจต่อ', verified: 'บันทึกลงระบบ', returned: 'ดูคำขอ', recorded: 'ดูแบบฟอร์ม' }
 </script>
 <template>
   <div class="wrap py-6 grid gap-5">
-    <div><h1>คิวคำขอเงินกู้</h1><p class="muted">เรียงจากส่งมาก่อน เลือกคำขอเพื่อตรวจ บันทึก และพิมพ์แบบฟอร์ม</p></div>
+    <div><h1>คิวคำขอเงินกู้</h1><p class="muted">เรียงตามเวลาที่ส่งครั้งแรก เลือกคำขอเพื่อตรวจ บันทึก และพิมพ์แบบฟอร์ม</p></div>
     <div class="flex flex-wrap gap-3 justify-between">
       <div role="tablist" class="tabs tabs-box bg-base-300">
         <button v-for="(g, k) in groups" :key="k" role="tab" type="button" class="tab h-11" :class="{ 'tab-active': filter === k }" :aria-selected="filter === k" @click="filter = k">{{ g.label }} {{ count(g) }}</button>
@@ -29,7 +30,7 @@ const next = { submitted: 'เปิดตรวจ', reviewing: 'ตรวจ�
     <ul v-if="rows.length" class="grid gap-3">
       <li v-for="r in rows" :key="r.id">
         <router-link :to="r.record ? `/staff/case/${r.id}/forms` : `/staff/case/${r.id}`" class="panel !p-4 grid sm:grid-cols-[1.4fr_1fr_auto_auto] gap-x-6 gap-y-1 items-center hover:bg-base-300/50">
-          <span class="min-w-0"><b class="font-semibold">{{ r.input.member.name }}</b><span class="block text-sm muted">{{ r.id }}<template v-if="r.version > 1"> ส่งครั้งที่ {{ r.version }}</template> · {{ thaiDateTime(r.updatedAt) }}</span></span>
+          <span class="min-w-0"><b class="font-semibold">{{ r.input.member.name }}</b><span class="block text-sm muted">{{ r.id }} · ส่ง {{ thaiDateTime(r.createdAt) }}<template v-if="r.version > 1"> · ส่งครั้งที่ {{ r.version }} {{ thaiDateTime(resentAt(r)) }}</template></span></span>
           <span class="num">{{ baht(r.input.plan.amount) }} บาท / {{ termText(r.input.plan.years) }}</span>
           <span><StatusBadge :status="r.status" /></span>
           <span class="text-secondary font-medium">{{ next[r.status] }}</span>

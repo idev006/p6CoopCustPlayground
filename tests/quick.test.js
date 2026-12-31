@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { levelPay, monthsForBudget, newQuick, quickQuote } from '../src/application/quickQuote.js'
 import { calculateLoan } from '../src/domain/loan.js'
 import { DEFAULT_POLICY as policy } from '../src/domain/policy.js'
+import { lastPayText } from '../src/ui/format.js'
 
 const env = { policy, today: '2026-12-31', payoutDate: '2027-01-14' }
 const ask = (over = {}) => quickQuote({ ...newQuick(), ...over }, env)
@@ -39,5 +40,31 @@ describe('ถามเร็ว', () => {
   it('ช่องว่างไม่ทำให้พัง', () => {
     const { result: r } = ask({ amount: null, months: null, shares: null })
     expect([r.installment, r.netCash, r.totalInterest].every(Number.isFinite)).toBe(true)
+  })
+  it('คำตอบไม่เกินอายุที่ผ่อนได้ แม้ถามเกิน และบอกว่าเกิน', () => {
+    const q = ask({ birthYear: 2511, gender: 'male', months: 120 })
+    expect(q).toMatchObject({ max: 96, overAge: true, result: { months: 96, installment: 6400 } })
+    expect(q.result.endAge).toBeLessThanOrEqual(policy.maxEndAge)
+    expect(ask({ birthYear: 2511, gender: 'male', months: 96 }).overAge).toBe(false)
+  })
+  it('ผ่อนไหวเดือนละเท่าไร ทุกงวดรวมงวดสุดท้ายไม่เกินนั้น', () => {
+    for (const [amount, budget] of [[620000, 5000], [1000000, 8000], [3447000, 28000], [4000000, 27000], [50000, 500]]) {
+      const { result: r, overBudget } = ask({ amount, by: 'budget', budget })
+      expect(overBudget).toBe(false)
+      expect(Math.max(r.installment, r.lastPayment)).toBeLessThanOrEqual(budget)
+    }
+    expect(ask({ amount: 620000, by: 'budget', budget: 5000 }).result.months).toBe(176)
+  })
+  it('อายุจำกัดจนงวดสุดท้ายเกินงบ ยังได้แผนที่ค่างวดไม่เกิน และมีคำอธิบาย', () => {
+    let seen = 0
+    for (let amount = 500000; amount <= 3000000; amount += 10000) {
+      const budget = levelPay(amount, 120, policy)
+      const { result: r, overBudget } = ask({ amount, by: 'budget', budget, birthYear: 2513, gender: 'male' })
+      expect(overBudget).toBe(false)
+      expect(r.months).toBeLessThanOrEqual(120)
+      expect(r.installment).toBeLessThanOrEqual(budget)
+      if (r.lastPayment > budget * 1.2) { seen++; expect(lastPayText(r)).toContain('รายวัน') }
+    }
+    expect(seen).toBeGreaterThan(0)
   })
 })

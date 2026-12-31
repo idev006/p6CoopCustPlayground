@@ -7,6 +7,7 @@ import { applyChecks, buildChecklist, isDerived, isPhone, pendingItems } from '.
 import { transition } from '../domain/workflow.js'
 import { yearBE } from '../domain/dates.js'
 import { clone } from '../domain/clone.js'
+import { changesBetween } from '../domain/changes.js'
 import { nameOfDebt } from '../domain/memberFile.js'
 import { inputProblems, lastPaidProblem, payoutProblem } from './inputProblems.js'
 
@@ -113,7 +114,7 @@ export function createLoanRequestService({ requests, coreSystem, clock }) {
         if (isDerived(i.id) && old.checks[i.id] && before[i.id] === i.value && !old.flagged.includes(i.id)) checks[i.id] = old.checks[i.id]
       }
       if (debtNotes.length) delete checks['confirm.bureau']
-      return move(id, 'resubmit', actor, '', { debtNotes, input: next.input, staff: next.staff, checks, flagged: [], returnNote: '', version: old.version + 1 })
+      return move(id, 'resubmit', actor, '', { debtNotes, changes: changesBetween(old.input, next.input), input: next.input, staff: next.staff, checks, flagged: [], returnNote: '', version: old.version + 1 })
     },
 
     startReview: (id, actor) => move(id, 'startReview', actor),

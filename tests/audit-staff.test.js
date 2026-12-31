@@ -138,6 +138,31 @@ describe('ส่งแก้ไขแล้วเจ้าหน้าที่�
     expect(debtNotes[1]).toMatch(/เพิ่มหนี้: ไฟแนนซ์สมมติ 40,000.*ไม่ซ้ำ/)
     expect(verifyBlockers(now(id))).not.toEqual([])
   })
+  it('บอกค่าเดิมกับค่าใหม่ของทุกอย่างที่ลูกค้าแก้ และไม่บอกสิ่งที่ไม่ได้แก้', async () => {
+    const id = await reviewed(input())
+    await bounce(id, input({ member: { salary: 47000 }, plan: { amount: 600000, years: 12 }, debts: [own, { ...card, balance: 45000, close: true }] }))
+    const got = Object.fromEntries(now(id).changes.map((c) => [c.id, [c.from, c.to]]))
+    expect(got).toEqual({
+      'plan.amount': [500000, 600000], 'plan.months': [120, 144], 'plan.pay': ['5,400', '5,600'],
+      'member.salary': [60000, 47000], 'debt.b.balance': [50000, 45000], 'debt.b.close': ['ผ่อนต่อ', 'ปิดหนี้'],
+    })
+  })
+  it('เทียบกับการส่งครั้งก่อนเท่านั้น หนี้ที่เพิ่มทั้งก้อนไม่ซ้ำกับคำเตือนเรื่องหนี้', async () => {
+    const id = await reviewed(input({ debts: [own] }))
+    await bounce(id, input({ debts: [own, card] }))
+    expect(now(id).changes).toEqual([])
+    expect(now(id).debtNotes).toHaveLength(1)
+    await bounce(id, input({ debts: [own, card], plan: { payoutDate: '2027-01-10' } }))
+    expect(now(id).changes.map((c) => c.id)).toEqual(['plan.payoutDate'])
+    expect(now(id).debtNotes).toEqual([])
+  })
+  it('แบ่งช่วงค่างวดก็เห็น', async () => {
+    const id = await reviewed(input())
+    await bounce(id, input({ plan: { steps: [{ amount: 4000, months: 24 }] } }))
+    const pay = now(id).changes.find((c) => c.id === 'plan.pay')
+    expect(pay.from).toBe('5,400')
+    expect(pay.to).toMatch(/^4,000 \(24 งวด\), /)
+  })
 })
 
 describe('ยืนยันแล้วเปิดตรวจใหม่', () => {

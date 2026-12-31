@@ -11,6 +11,6 @@ export const useQuick = defineStore('quick', () => {
   const form = ref(newQuick())
   const payoutDate = inTwoWeeks()
   const quote = computed(() => quickQuote(form.value, { policy: policy.policy, today: clock.today(), payoutDate }))
-  const parts = () => quickParts(form.value, Math.min(quote.value.result.months, quote.value.max))
+  const parts = () => quickParts(form.value, quote.value.result.months)
   return { form, payoutDate, quote, parts }
 })

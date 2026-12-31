@@ -17,6 +17,7 @@ import FieldRow from '../../ui/FieldRow.vue'
 import GateList from '../../ui/GateList.vue'
 import StageList from '../../ui/StageList.vue'
 import StatusBadge from '../../ui/StatusBadge.vue'
+import ChangeList from './ChangeList.vue'
 import AddDebtDialog from './AddDebtDialog.vue'
 import CheckRow from './CheckRow.vue'
 import JournalTable from './JournalTable.vue'
@@ -75,7 +76,7 @@ async function record() { if (await run('record', 'บันทึกแล้�
         </div>
         <div v-if="r.status === 'returned'" class="panel"><h2>รอลูกค้าแก้ไข</h2><p class="whitespace-pre-line mt-1">{{ r.returnNote }}</p></div>
 
-        <ul v-if="!stage && r.debtNotes?.length" role="status" class="rounded-box bg-warning text-warning-content p-4 num"><li v-for="t in r.debtNotes" :key="t">{{ t }}</li></ul>
+        <ChangeList v-if="!stage && r.version > 1" :request="r" />
 
         <MemberFile v-if="!stage" :input="input" :result="now" />
 

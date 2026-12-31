@@ -33,7 +33,7 @@ function fit() {
 }
 </script>
 <template>
-  <div class="bg-base-100 text-base-content rounded-box p-4 sm:p-6 grid gap-5">
+  <div class="bg-base-100 text-base-content rounded-box p-4 sm:p-6 grid grid-cols-1 gap-5">
     <MissionCard />
     <div>
       <div class="flex items-center justify-between gap-3">
