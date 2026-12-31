@@ -1,0 +1,1688 @@
+<!DOCTYPE html>
+<html lang="th" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Coop Loan Playground V2 — Self-Service, Refinance & Staff Review</title>
+
+  <!-- Google Font: Prompt (Thai + Latin) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- DaisyUI v4 & Tailwind CSS -->
+  <link href="https://cdn.jsdelivr.net/npm/daisyui@4.12.14/dist/full.min.css" rel="stylesheet" type="text/css" />
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Vue 3 & Vue Router -->
+  <script src="https://unpkg.com/vue@3.4.38/dist/vue.global.prod.js"></script>
+  <script src="https://unpkg.com/vue-router@4.4.5/dist/vue-router.global.prod.js"></script>
+
+  <!-- Three.js for Mini 3D Snapshot -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap');
+
+    html, body, #app, button, input, select, textarea, table {
+      font-family: 'Prompt', sans-serif !important;
+    }
+
+    .glass-nav {
+      backdrop-filter: blur(14px);
+    }
+
+    .sticky-cta {
+      position: sticky;
+      bottom: 0.75rem;
+      z-index: 20;
+    }
+
+    @media print {
+      * {
+        font-family: 'Prompt', sans-serif !important;
+      }
+      .no-print {
+        display: none !important;
+      }
+      body {
+        background: #ffffff !important;
+        color: #000000 !important;
+      }
+      .print-sheet {
+        box-shadow: none !important;
+        border: 1px solid #222 !important;
+        background: #ffffff !important;
+        color: #000000 !important;
+        padding: 12px !important;
+        max-width: 100% !important;
+      }
+      .print-sheet table,
+      .print-sheet th,
+      .print-sheet td {
+        border: 1px solid #444 !important;
+        color: #000000 !important;
+      }
+    }
+  </style>
+</head>
+<body class="bg-base-300 text-base-content min-h-screen">
+  <div id="app"></div>
+
+  <script>
+    const { createApp, ref, reactive, computed, watch, onMounted, onBeforeUnmount } = Vue;
+    const { createRouter, createWebHashHistory, useRouter } = VueRouter;
+
+    // =========================================================================
+    // LAYER 1: CONFIG / SSOT (Single Source of Truth)
+    // =========================================================================
+    function useCoopConfig() {
+      const config = Object.freeze({
+        thaiYearBE: 2569,
+        annualInterestRate: 0.05,
+        shareRuleRates: [0.12, 0.15],
+        defaultShareRuleRate: 0.15,
+        normalRetireAge: 60,
+        extendedMaxAge: 67,
+        minRemainingSalaryPct: 20,
+        comfortableRemainingSalaryPct: 30,
+        defaultInsuranceRatePerYear: 0.00397,
+        storageKey: 'mt_coop_playground_v2_sample',
+        mockLatencyMs: 220,
+        excelAuditFindings: [
+          {
+            sheet: 'คำนวณ',
+            rows: 'rows 52-60',
+            code: '#REF!',
+            severity: 'warning',
+            summary: 'ตรวจพบการอ้างอิงเซลล์ที่ขาด/ถูกลบ (#REF!) ในส่วนท้ายของชีต "คำนวณ" (แถว 52-60)',
+            recommendation: 'ระบบ V2 แยกคำนวณ Journal Preview ด้วย Pure Engine และบังคับให้เจ้าหน้าที่ยืนยันยอดจริงก่อนพิมพ์'
+          },
+          {
+            sheet: 'ลงบัญชี & แบบใหม่หมด (2)',
+            rows: 'Payoff & Refinance',
+            code: 'DAY_BASIS_365',
+            severity: 'info',
+            summary: 'ดอกเบี้ยปิดสัญญาเก่าคำนวณรายวันฐาน 365 วัน และต้องแยกต้น/ดอกเบี้ยของสัญญาฉุกเฉินและสามัญ',
+            recommendation: 'แสดง Diff ระหว่างยอดประมาณการของลูกค้ากับยอดที่เจ้าหน้าที่ยืนยัน ณ วันโอนจริง'
+          }
+        ]
+      });
+      return config;
+    }
+
+    // =========================================================================
+    // LAYER 2: DOMAIN / FORMULA ENGINE (Pure Functions Covering All 5 Sheets)
+    // =========================================================================
+    function useLoanEngine(config) {
+      function calcPMT(annualRate, periods, principal) {
+        const r = annualRate / 12;
+        if (periods <= 0 || principal <= 0) return 0;
+        if (r === 0) return principal / periods;
+        return (principal * r) / (1 - Math.pow(1 + r, -periods));
+      }
+
+      function roundUpHundred(val) {
+        if (val <= 0) return 0;
+        return Math.ceil(val / 100) * 100;
+      }
+
+      function calcDailyPayoffInterest(principal, days, annualRate = config.annualInterestRate) {
+        const p = Math.max(0, Number(principal || 0));
+        const d = Math.max(0, Number(days || 0));
+        return Math.round(p * annualRate * (d / 365) * 100) / 100;
+      }
+
+      function computeLoanSimulation(member, playground) {
+        const age = Math.max(18, config.thaiYearBE - Number(member.birthYear || 2516));
+        const years = Math.max(1, Math.min(25, Number(playground.years || 7)));
+        const months = years * 12;
+        const retireAge = age + years;
+
+        const loanAmount = Math.max(0, Number(playground.loanAmount || 0));
+        const shareRuleRate = Number(playground.shareRuleRate ?? config.defaultShareRuleRate);
+        const existingShares = Math.max(0, Number(member.existingShares || 0));
+        const mandatoryShares = loanAmount * shareRuleRate;
+        const buyMoreShares = Math.max(0, mandatoryShares - existingShares);
+
+        // Insurance capital & delta (ชีต แบบเก่าลบใหม่ & คำนวณ ภ.6)
+        const existingInsCapital = Math.max(0, Number(member.existingInsCapital || 0));
+        const insCapital = Math.max(
+          0,
+          loanAmount - buyMoreShares - (playground.deductExistingIns ? existingInsCapital : 0)
+        );
+        const insDeltaCapital = Math.max(0, insCapital - existingInsCapital);
+        const insRatePerYear = Number(playground.insRatePerYear || config.defaultInsuranceRatePerYear);
+        const estimatedInsurance = Math.round(insCapital * insRatePerYear * years * 100) / 100;
+
+        // Payoff breakdown (ชีต ลงบัญชี & แบบใหม่หมด (2))
+        const emergencyDebt = Math.max(0, Number(member.emergencyDebtPrincipal || 0));
+        const ordinaryDebt = Math.max(0, Number(member.ordinaryDebtPrincipal || 0));
+        const payoffDays = Math.max(0, Number(playground.payoffDays || 0));
+
+        const emergencyInterest = playground.includePayoff
+          ? calcDailyPayoffInterest(emergencyDebt, payoffDays, config.annualInterestRate)
+          : 0;
+        const ordinaryInterest = playground.includePayoff
+          ? calcDailyPayoffInterest(ordinaryDebt, payoffDays, config.annualInterestRate)
+          : 0;
+        const payoffInterest = Math.round((emergencyInterest + ordinaryInterest) * 100) / 100;
+
+        const coopPayoffTotal = playground.includePayoff
+          ? emergencyDebt + ordinaryDebt + payoffInterest
+          : 0;
+
+        const bureauDebt = playground.includeBureau ? Math.max(0, Number(member.bureauDebt || 0)) : 0;
+        const tssFee = playground.includeTss ? Math.max(0, Number(member.tssFee || 0)) : 0;
+        const totalPayoff = coopPayoffTotal + bureauDebt + tssFee;
+
+        // Net cash received (เหลือจ่ายสมาชิก)
+        const netCash = loanAmount - buyMoreShares - estimatedInsurance - totalPayoff;
+
+        // Monthly installment (PMT + ROUNDUP(-PMT,-2) + negotiable round override)
+        const rawPMT = calcPMT(config.annualInterestRate, months, loanAmount);
+        const formulaPMT = playground.roundUpPMT ? roundUpHundred(rawPMT) : Math.round(rawPMT);
+        const effectiveInstallment = playground.useNegotiableInstallment
+          ? Math.max(0, Number(playground.negotiableInstallment || formulaPMT))
+          : formulaPMT;
+
+        // Old vs New Refinance delta (ชีต แบบใหม่หมด (2))
+        const oldInstallment = Math.max(0, Number(member.oldInstallment || 0));
+        const installmentDelta = effectiveInstallment - oldInstallment;
+
+        // Remaining salary & DSR (ชีต คำนวณ & คำนวณ ภ.6)
+        const salary = Math.max(0, Number(member.salary || 0));
+        const monthlyShareDeposit = Math.max(0, Number(member.monthlyShareDeposit || 0));
+        const otherCoopDeduction = Math.max(0, Number(member.otherCoopDeduction || 0));
+        const otherSlipDeductions = Math.max(0, Number(member.otherSlipDeductions || 0));
+
+        const totalMonthlyDeduction =
+          effectiveInstallment + monthlyShareDeposit + otherCoopDeduction + otherSlipDeductions;
+        const remainingSalary = salary - totalMonthlyDeduction;
+        const remainingPct = salary > 0 ? (remainingSalary / salary) * 100 : 0;
+
+        // Friendly UX status guardrail
+        let statusLabel = 'สบายตัว';
+        let statusBadge = 'badge-success';
+        let advice = 'สัดส่วนเงินเดือนคงเหลืออยู่ในเกณฑ์ดี พร้อมส่งให้เจ้าหน้าที่ตรวจร่างได้';
+
+        if (retireAge > config.extendedMaxAge) {
+          statusLabel = 'เกินเพดานอายุ';
+          statusBadge = 'badge-error';
+          advice = `ผ่อนจบอายุ ${retireAge} ปี เกินเพดาน ${config.extendedMaxAge} ปี ลองลดระยะเวลาผ่อนลง`;
+        } else if (remainingPct < config.minRemainingSalaryPct) {
+          statusLabel = 'ต้องปรับมุมใหม่';
+          statusBadge = 'badge-warning';
+          advice = `เงินเดือนคงเหลือ ${remainingPct.toFixed(1)}% ต่ำกว่า ${config.minRemainingSalaryPct}% ลองลดวงเงินหรือขยายปีผ่อน`;
+        } else if (remainingPct < config.comfortableRemainingSalaryPct || retireAge > config.normalRetireAge) {
+          statusLabel = 'ตึงนิดหน่อย';
+          statusBadge = 'badge-info';
+          advice =
+            retireAge > config.normalRetireAge
+              ? `ผ่อนจบอายุ ${retireAge} ปี (เข้าข่ายเงื่อนไขขยายเวลาพิเศษถึง ${config.extendedMaxAge} ปี)`
+              : 'ยังพอไปได้ ลองเทียบกับตาราง 5-15 ปีเพื่อหาจุดที่สบายกระเป๋าขึ้น';
+        }
+
+        // Audit warnings
+        const auditFlags = [];
+        if (netCash < 0) {
+          auditFlags.push({
+            level: 'error',
+            msg: 'ยอดปิดหนี้และรายการหักสูงกว่าวงเงินกู้ (เงินสดสุทธิติดลบ)'
+          });
+        }
+        if (remainingSalary < 0) {
+          auditFlags.push({
+            level: 'error',
+            msg: 'ภาระหักรายเดือนสูงกว่าเงินเดือนรวม'
+          });
+        }
+        if (retireAge > config.extendedMaxAge) {
+          auditFlags.push({
+            level: 'warning',
+            msg: `อายุสิ้นสุดสัญญา ${retireAge} ปี เกินเกณฑ์สูงสุด ${config.extendedMaxAge} ปี`
+          });
+        }
+
+        return {
+          age,
+          years,
+          months,
+          retireAge,
+          loanAmount,
+          mandatoryShares,
+          buyMoreShares,
+          insCapital,
+          insDeltaCapital,
+          estimatedInsurance,
+          emergencyInterest,
+          ordinaryInterest,
+          payoffInterest,
+          coopPayoffTotal,
+          bureauDebt,
+          tssFee,
+          totalPayoff,
+          netCash,
+          rawPMT,
+          formulaPMT,
+          effectiveInstallment,
+          oldInstallment,
+          installmentDelta,
+          totalMonthlyDeduction,
+          remainingSalary,
+          remainingPct,
+          statusLabel,
+          statusBadge,
+          advice,
+          auditFlags
+        };
+      }
+
+      // Multi-Year Matrix (ชีต คำนวณ ภ.6)
+      function buildMultiYearMatrix(member, playground, yearList = [5, 6, 7, 8, 10, 12, 15]) {
+        const base7 = computeLoanSimulation(member, { ...playground, years: 7, useNegotiableInstallment: false });
+        return yearList.map((y) => {
+          const sim = computeLoanSimulation(member, { ...playground, years: y, useNegotiableInstallment: false });
+          return {
+            years: y,
+            months: y * 12,
+            retireAge: sim.retireAge,
+            installment: sim.effectiveInstallment,
+            insurance: sim.estimatedInsurance,
+            insuranceDeltaVs7Y: sim.estimatedInsurance - base7.estimatedInsurance,
+            netCash: sim.netCash,
+            remainingSalary: sim.remainingSalary,
+            remainingPct: sim.remainingPct,
+            eligible: sim.retireAge <= config.extendedMaxAge && sim.remainingSalary >= 0
+          };
+        });
+      }
+
+      // Journal Preview (ชีต ลงบัญชี & คำนวณ)
+      function buildJournalPreview(submission, sim) {
+        const verifiedInsurance = Number(submission.staffOverride.verifiedInsurance ?? sim.estimatedInsurance);
+        const verifiedInterest = Number(submission.staffOverride.verifiedPayoffInterest ?? sim.payoffInterest);
+        const emergencyPrincipal = submission.playground.includePayoff ? Number(submission.member.emergencyDebtPrincipal || 0) : 0;
+        const ordinaryPrincipal = submission.playground.includePayoff ? Number(submission.member.ordinaryDebtPrincipal || 0) : 0;
+        const bureauAmount = submission.playground.includeBureau ? Number(submission.member.bureauDebt || 0) : 0;
+        const shareBuyIn = Number(sim.buyMoreShares || 0);
+        const loanAmt = Number(sim.loanAmount || 0);
+        const netBankTransfer = Math.max(0, loanAmt - shareBuyIn - verifiedInsurance - emergencyPrincipal - ordinaryPrincipal - verifiedInterest - bureauAmount);
+
+        const entries = [
+          { account: 'ลูกหนี้เงินกู้สามัญ / พิเศษ', side: 'Dr', amount: loanAmt },
+          { account: 'เงินฝากธนาคาร (โอนจ่ายสมาชิกสุทธิ)', side: 'Cr', amount: netBankTransfer },
+          { account: 'ทุนเรือนหุ้น (หักซื้อหุ้นเพิ่ม)', side: 'Cr', amount: shareBuyIn },
+          { account: 'เบี้ยประกันชีวิตรอนำส่ง', side: 'Cr', amount: verifiedInsurance },
+          { account: 'ลูกหนี้เงินกู้ฉุกเฉิน (ปิดสัญญาเก่า)', side: 'Cr', amount: emergencyPrincipal },
+          { account: 'ลูกหนี้เงินกู้เดิม (ปิดต้นสัญญา)', side: 'Cr', amount: ordinaryPrincipal },
+          { account: 'ดอกเบี้ยรับเงินกู้ (ปิดสัญญาเก่า)', side: 'Cr', amount: verifiedInterest },
+          { account: 'เจ้าหนี้เงินกู้สถาบันอื่น / บูโร', side: 'Cr', amount: bureauAmount }
+        ].filter((e) => e.amount > 0);
+
+        const totalDr = entries.filter((e) => e.side === 'Dr').reduce((s, e) => s + e.amount, 0);
+        const totalCr = entries.filter((e) => e.side === 'Cr').reduce((s, e) => s + e.amount, 0);
+        const balanced = Math.abs(totalDr - totalCr) < 0.05;
+
+        return {
+          entries,
+          totalDr,
+          totalCr,
+          balanced,
+          netBankTransfer
+        };
+      }
+
+      return {
+        calcPMT,
+        roundUpHundred,
+        calcDailyPayoffInterest,
+        computeLoanSimulation,
+        buildMultiYearMatrix,
+        buildJournalPreview
+      };
+    }
+
+    // =========================================================================
+    // LAYER 3: REPOSITORY / ADAPTER (Swap to GAS / Supabase / API later)
+    // =========================================================================
+    function createLocalStorageRepository(config) {
+      const delay = () => new Promise((r) => setTimeout(r, config.mockLatencyMs));
+
+      return {
+        async loadState() {
+          await delay();
+          try {
+            const raw = localStorage.getItem(config.storageKey);
+            return raw ? JSON.parse(raw) : null;
+          } catch {
+            return null;
+          }
+        },
+        async saveState(snapshot) {
+          await delay();
+          localStorage.setItem(config.storageKey, JSON.stringify(snapshot));
+          return { ok: true, savedAt: new Date().toISOString() };
+        },
+        async clearState() {
+          await delay();
+          localStorage.removeItem(config.storageKey);
+          return { ok: true };
+        }
+      };
+    }
+
+    // =========================================================================
+    // LAYER 4: PINIA-STYLE STORE (Separated Snapshot Schema)
+    // =========================================================================
+    function createDefaultState(config) {
+      return {
+        theme: 'dark',
+        roleMode: 'customer', // 'customer' | 'staff'
+        memberInput: {
+          memberName: 'ด.ต.หญิงตัวอย่าง ปิดหนี้เดิม',
+          memberNo: 'T-001',
+          unit: 'สภ.ตัวอย่าง',
+          birthYear: 2516,
+          salary: 52510,
+          existingShares: 0,
+          monthlyShareDeposit: 300,
+          otherCoopDeduction: 0,
+          otherSlipDeductions: 3188.08,
+          emergencyDebtPrincipal: 0,
+          ordinaryDebtPrincipal: 1835387.83,
+          bureauDebt: 3655,
+          tssFee: 0,
+          oldInstallment: 24500,
+          existingInsCapital: 0,
+          guarantor1: 'ร.ต.อ.สมมติ หนึ่ง',
+          guarantor2: 'ด.ต.สมมติ สอง'
+        },
+        playgroundSnapshot: {
+          nickname: 'แผนปิดหนี้เดิมให้จบ',
+          loanAmount: 2400000,
+          years: 7,
+          shareRuleRate: 0.15,
+          roundUpPMT: true,
+          useNegotiableInstallment: false,
+          negotiableInstallment: 34000,
+          includePayoff: true,
+          payoffDays: 26,
+          includeBureau: true,
+          includeTss: false,
+          deductExistingIns: false,
+          insRatePerYear: config.defaultInsuranceRatePerYear
+        },
+        scenarios: [
+          {
+            id: 'sc-payoff',
+            nickname: 'ปิดหนี้เดิม (7 ปี)',
+            loanAmount: 2400000,
+            years: 7,
+            shareRuleRate: 0.15,
+            includePayoff: true,
+            includeBureau: true
+          },
+          {
+            id: 'sc-light',
+            nickname: 'ผ่อนเบา (12 ปี)',
+            loanAmount: 2400000,
+            years: 12,
+            shareRuleRate: 0.15,
+            includePayoff: true,
+            includeBureau: true
+          }
+        ],
+        submissions: [
+          {
+            id: 'REQ-2569-001',
+            submittedAt: '31 ธ.ค. 2569 08:15',
+            status: 'pending_review', // 'draft' | 'pending_review' | 'needs_fix' | 'approved'
+            nickname: 'แผนปิดหนี้เดิมให้จบ',
+            member: {
+              memberName: 'ด.ต.หญิงตัวอย่าง ปิดหนี้เดิม',
+              memberNo: 'T-001',
+              unit: 'สภ.ตัวอย่าง',
+              birthYear: 2516,
+              salary: 52510,
+              existingShares: 0,
+              monthlyShareDeposit: 300,
+              otherCoopDeduction: 0,
+              otherSlipDeductions: 3188.08,
+              emergencyDebtPrincipal: 0,
+              ordinaryDebtPrincipal: 1835387.83,
+              bureauDebt: 3655,
+              tssFee: 0,
+              oldInstallment: 24500,
+              existingInsCapital: 0,
+              guarantor1: 'ร.ต.อ.สมมติ หนึ่ง',
+              guarantor2: 'ด.ต.สมมติ สอง'
+            },
+            playground: {
+              nickname: 'แผนปิดหนี้เดิมให้จบ',
+              loanAmount: 2400000,
+              years: 7,
+              shareRuleRate: 0.15,
+              roundUpPMT: true,
+              useNegotiableInstallment: false,
+              negotiableInstallment: 34000,
+              includePayoff: true,
+              payoffDays: 26,
+              includeBureau: true,
+              includeTss: false,
+              deductExistingIns: false,
+              insRatePerYear: config.defaultInsuranceRatePerYear
+            },
+            staffOverride: {
+              verifiedPayoffInterest: 6532.97,
+              verifiedInsurance: 66743.64,
+              contractNo: '_______ / 70',
+              staffNote: 'รอเทียบยอดปิดบัญชีจริงและสลิปเงินเดือนล่าสุด',
+              checkedBy: ''
+            }
+          }
+        ],
+        activeSubmissionId: 'REQ-2569-001',
+        isSyncing: false,
+        showResetModal: false,
+        showImportModal: false,
+        importText: '',
+        toast: null
+      };
+    }
+
+    // =========================================================================
+    // FORMATTERS
+    // =========================================================================
+    function fmtMoney(n) {
+      return Number(n || 0).toLocaleString('th-TH', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+      });
+    }
+
+    function fmtInt(n) {
+      return Math.round(Number(n || 0)).toLocaleString('th-TH');
+    }
+
+    // =========================================================================
+    // LAYER 5: MODULAR UI COMPONENTS (Composition API)
+    // =========================================================================
+    const ThreeNetBar = {
+      props: ['loanAmount', 'netCash', 'deductions'],
+      template: `
+        <div ref="host" class="w-full h-36 rounded-xl overflow-hidden bg-base-300/80 border border-base-content/10 relative">
+          <div class="absolute top-2 left-3 text-xs opacity-80 pointer-events-none z-10 flex flex-wrap gap-3">
+            <span>3D Snapshot:</span>
+            <span class="text-sky-400 font-medium">● วงเงิน</span>
+            <span class="text-emerald-400 font-medium">● รับสุทธิ</span>
+            <span class="text-amber-400 font-medium">● รายการหัก</span>
+          </div>
+        </div>
+      `,
+      setup(props) {
+        const host = ref(null);
+        let renderer, scene, camera, bars = [], animId, resizeObserver;
+
+        function updateBars() {
+          if (!bars.length) return;
+          const maxVal = Math.max(props.loanAmount || 1, 1);
+          const vals = [
+            props.loanAmount || 0,
+            Math.max(0, props.netCash || 0),
+            Math.max(0, props.deductions || 0)
+          ];
+          bars.forEach((mesh, i) => {
+            const ratio = Math.min(1.35, Math.max(0.08, vals[i] / maxVal));
+            mesh.userData.targetScaleY = ratio * 2.1;
+          });
+        }
+
+        onMounted(() => {
+          const el = host.value;
+          const w = el.clientWidth || 320;
+          const h = el.clientHeight || 144;
+          scene = new THREE.Scene();
+          camera = new THREE.PerspectiveCamera(42, w / h, 0.1, 100);
+          camera.position.set(0, 2.2, 6.2);
+          camera.lookAt(0, 0.95, 0);
+
+          renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+          renderer.setSize(w, h);
+          renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+          el.appendChild(renderer.domElement);
+
+          scene.add(new THREE.AmbientLight(0xffffff, 0.85));
+          const dir = new THREE.DirectionalLight(0x38bdf8, 1.15);
+          dir.position.set(4, 6, 5);
+          scene.add(dir);
+
+          const colors = [0x38bdf8, 0x22c55e, 0xf59e0b];
+          const positions = [-1.8, 0, 1.8];
+          bars = colors.map((hex, i) => {
+            const geom = new THREE.BoxGeometry(0.95, 1, 0.95);
+            geom.translate(0, 0.5, 0);
+            const mat = new THREE.MeshStandardMaterial({ color: hex, roughness: 0.35, metalness: 0.15 });
+            const mesh = new THREE.Mesh(geom, mat);
+            mesh.position.set(positions[i], -0.45, 0);
+            mesh.userData.targetScaleY = 1;
+            scene.add(mesh);
+            return mesh;
+          });
+          updateBars();
+
+          resizeObserver = new ResizeObserver(() => {
+            if (!el || !renderer) return;
+            const nw = el.clientWidth || 320;
+            const nh = el.clientHeight || 144;
+            camera.aspect = nw / nh;
+            camera.updateProjectionMatrix();
+            renderer.setSize(nw, nh);
+          });
+          resizeObserver.observe(el);
+
+          const animate = () => {
+            animId = requestAnimationFrame(animate);
+            bars.forEach((m, i) => {
+              m.scale.y += (m.userData.targetScaleY - m.scale.y) * 0.12;
+              m.rotation.y += 0.005 * (i % 2 === 0 ? 1 : -1);
+            });
+            renderer.render(scene, camera);
+          };
+          animate();
+        });
+
+        watch(() => [props.loanAmount, props.netCash, props.deductions], updateBars);
+        onBeforeUnmount(() => {
+          cancelAnimationFrame(animId);
+          if (resizeObserver) resizeObserver.disconnect();
+          if (renderer) renderer.dispose();
+        });
+        return { host };
+      }
+    };
+
+    const NavbarShell = {
+      props: ['store', 'onToggleTheme', 'onExportJson', 'onOpenImport', 'onOpenReset'],
+      template: `
+        <header class="no-print navbar bg-base-100/90 glass-nav border-b border-base-content/10 sticky top-0 z-30 px-3 sm:px-6">
+          <div class="flex-1 flex items-center gap-2 min-w-0">
+            <span class="badge badge-primary font-semibold">V2</span>
+            <span class="font-bold text-sm sm:text-base truncate">Coop Loan Playground</span>
+            <span v-if="store.isSyncing" class="loading loading-spinner loading-xs text-primary"></span>
+          </div>
+
+          <div class="flex items-center gap-1 sm:gap-2 flex-wrap justify-end">
+            <div class="join">
+              <button
+                class="btn btn-xs sm:btn-sm join-item"
+                :class="store.roleMode === 'customer' ? 'btn-primary' : 'btn-ghost'"
+                @click="$emit('switch-role', 'customer')"
+              >
+                ลูกค้า
+              </button>
+              <button
+                class="btn btn-xs sm:btn-sm join-item"
+                :class="store.roleMode === 'staff' ? 'btn-secondary' : 'btn-ghost'"
+                @click="$emit('switch-role', 'staff')"
+              >
+                เจ้าหน้าที่/บัญชี ({{ store.submissions.length }})
+              </button>
+            </div>
+
+            <div class="dropdown dropdown-end">
+              <div tabindex="0" role="button" class="btn btn-xs sm:btn-sm btn-ghost">JSON</div>
+              <ul tabindex="0" class="dropdown-content menu bg-base-100 border border-base-content/15 rounded-box z-40 w-44 p-1 shadow-xl text-xs">
+                <li><a @click="onExportJson">Export State JSON</a></li>
+                <li><a @click="onOpenImport">Import State JSON</a></li>
+                <li><a class="text-error" @click="onOpenReset">Reset ค่าเริ่มต้น</a></li>
+              </ul>
+            </div>
+
+            <button class="btn btn-xs sm:btn-sm btn-circle btn-ghost" @click="onToggleTheme" title="สลับธีม">
+              {{ store.theme === 'dark' ? '☀️' : '🌙' }}
+            </button>
+          </div>
+        </header>
+      `
+    };
+
+    const ContextBanner = {
+      props: ['where', 'doing', 'goal', 'stepIndex', 'roleMode'],
+      template: `
+        <div class="no-print card bg-base-100/90 border border-base-content/10 shadow-sm">
+          <div class="card-body p-4 space-y-3">
+            <div v-if="roleMode === 'customer'" class="w-full overflow-x-auto">
+              <ul class="steps steps-horizontal w-full text-xs">
+                <li class="step" :class="stepIndex >= 1 ? 'step-primary' : ''">1. ทดลองเล่น (Playground)</li>
+                <li class="step" :class="stepIndex >= 2 ? 'step-primary' : ''">2. ตรวจร่างแบบฟอร์ม</li>
+                <li class="step" :class="stepIndex >= 3 ? 'step-primary' : ''">3. ยืนยันส่ง & รออนุมัติ</li>
+              </ul>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-2 text-xs">
+              <div class="bg-base-200/70 rounded-lg px-3 py-2">
+                <span class="opacity-60">อยู่ตรงไหน:</span> <b class="ml-1">{{ where }}</b>
+              </div>
+              <div class="bg-base-200/70 rounded-lg px-3 py-2">
+                <span class="opacity-60">กำลังทำอะไร:</span> <b class="ml-1">{{ doing }}</b>
+              </div>
+              <div class="bg-base-200/70 rounded-lg px-3 py-2">
+                <span class="opacity-60">เป้าหมาย:</span> <b class="ml-1 text-primary">{{ goal }}</b>
+              </div>
+            </div>
+          </div>
+        </div>
+      `
+    };
+
+    const LoanSlidersCard = {
+      props: ['member', 'playground', 'sim', 'onApplyPreset'],
+      template: `
+        <div class="card bg-base-100 border border-base-content/10 shadow">
+          <div class="card-body space-y-5">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h2 class="card-title text-lg">ปรับตัวเลขแบบ Playground</h2>
+                <p class="text-xs opacity-70">เลื่อนสไลเดอร์หรือกด Preset เพื่อดูผลลัพธ์ทันที</p>
+              </div>
+              <div class="flex flex-wrap gap-1.5">
+                <button class="btn btn-xs btn-outline" @click="onApplyPreset('payoff')">ปิดหนี้เดิม</button>
+                <button class="btn btn-xs btn-outline" @click="onApplyPreset('light')">ผ่อนเบา 12 ปี</button>
+                <button class="btn btn-xs btn-outline" @click="onApplyPreset('max')">เพดานสูงสุด</button>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div class="form-control">
+                <label class="label py-1"><span class="label-text text-xs font-medium">ชื่อเล่นของแผน</span></label>
+                <input type="text" v-model="playground.nickname" class="input input-bordered input-sm" />
+              </div>
+              <div class="form-control">
+                <label class="label py-1"><span class="label-text text-xs font-medium">เกณฑ์หุ้นบังคับ</span></label>
+                <select v-model.number="playground.shareRuleRate" class="select select-bordered select-sm">
+                  <option :value="0.12">12% ของวงเงิน</option>
+                  <option :value="0.15">15% ของวงเงิน</option>
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <div class="flex justify-between items-baseline mb-1">
+                <span class="text-sm font-medium">วงเงินที่อยากกู้</span>
+                <span class="text-xl font-bold text-primary">{{ fmtInt(playground.loanAmount) }} บาท</span>
+              </div>
+              <input type="range" min="100000" max="4000000" step="50000" v-model.number="playground.loanAmount" class="range range-primary" />
+            </div>
+
+            <div>
+              <div class="flex justify-between items-baseline mb-1">
+                <span class="text-sm font-medium">ระยะเวลาผ่อน</span>
+                <span class="text-xl font-bold text-secondary">{{ playground.years }} ปี ({{ playground.years * 12 }} งวด)</span>
+              </div>
+              <input type="range" min="1" max="20" step="1" v-model.number="playground.years" class="range range-secondary" />
+              <div class="mt-2 bg-base-200/80 rounded-lg px-3 py-2 text-xs flex flex-wrap justify-between gap-2">
+                <span>อายุปัจจุบัน: <b>{{ sim.age }} ปี</b></span>
+                <span>ผ่อนจบอายุ: <b class="text-primary">{{ sim.retireAge }} ปี</b></span>
+                <span>ดอกเบี้ย 5%/ปี</span>
+              </div>
+            </div>
+
+            <div class="divider my-1 text-xs">What-If & เงื่อนไขพิเศษ</div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+              <label class="label cursor-pointer justify-start gap-2.5 bg-base-200/70 p-3 rounded-xl">
+                <input type="checkbox" v-model="playground.includePayoff" class="checkbox checkbox-primary checkbox-sm" />
+                <span>ปิดหนี้สหกรณ์เดิม (รายวัน)</span>
+              </label>
+              <label class="label cursor-pointer justify-start gap-2.5 bg-base-200/70 p-3 rounded-xl">
+                <input type="checkbox" v-model="playground.includeBureau" class="checkbox checkbox-primary checkbox-sm" />
+                <span>ปิดหนี้สถาบันอื่น / บูโร</span>
+              </label>
+              <label class="label cursor-pointer justify-start gap-2.5 bg-base-200/70 p-3 rounded-xl">
+                <input type="checkbox" v-model="playground.roundUpPMT" class="checkbox checkbox-secondary checkbox-sm" />
+                <span>ปัดค่างวดขึ้นหลักร้อย (ROUNDUP)</span>
+              </label>
+              <label class="label cursor-pointer justify-start gap-2.5 bg-base-200/70 p-3 rounded-xl">
+                <input type="checkbox" v-model="playground.useNegotiableInstallment" class="checkbox checkbox-accent checkbox-sm" />
+                <span>ต่อรองค่างวดเลขกลมๆ เอง</span>
+              </label>
+            </div>
+
+            <div v-if="playground.useNegotiableInstallment" class="form-control bg-base-200/60 p-3 rounded-xl">
+              <label class="label py-1"><span class="label-text text-xs">ค่างวดเลขกลมๆ ที่ต้องการทดลอง (บาท/เดือน)</span></label>
+              <input type="number" step="100" v-model.number="playground.negotiableInstallment" class="input input-bordered input-sm" />
+            </div>
+
+            <div class="collapse collapse-arrow bg-base-200/60 border border-base-content/10">
+              <input type="checkbox" />
+              <div class="collapse-title text-xs font-medium">
+                ปรับข้อมูลเงินเดือน / หนี้ฉุกเฉิน-สามัญ / วันปิดบัญชี / ผู้ค้ำ
+              </div>
+              <div class="collapse-content grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 text-xs">
+                <div class="form-control">
+                  <label class="label py-0.5"><span class="label-text text-xs">เงินเดือน + เงินเพิ่ม</span></label>
+                  <input type="number" v-model.number="member.salary" class="input input-bordered input-xs" />
+                </div>
+                <div class="form-control">
+                  <label class="label py-0.5"><span class="label-text text-xs">พ.ศ. เกิด</span></label>
+                  <input type="number" v-model.number="member.birthYear" class="input input-bordered input-xs" />
+                </div>
+                <div class="form-control">
+                  <label class="label py-0.5"><span class="label-text text-xs">หนี้ฉุกเฉินคงเหลือ</span></label>
+                  <input type="number" v-model.number="member.emergencyDebtPrincipal" class="input input-bordered input-xs" />
+                </div>
+                <div class="form-control">
+                  <label class="label py-0.5"><span class="label-text text-xs">หนี้สามัญคงเหลือ</span></label>
+                  <input type="number" v-model.number="member.ordinaryDebtPrincipal" class="input input-bordered input-xs" />
+                </div>
+                <div class="form-control">
+                  <label class="label py-0.5"><span class="label-text text-xs">วันคิดดอกเบี้ยปิดสัญญา</span></label>
+                  <input type="number" v-model.number="playground.payoffDays" class="input input-bordered input-xs" />
+                </div>
+                <div class="form-control">
+                  <label class="label py-0.5"><span class="label-text text-xs">ค่างวดสัญญาเดิม (เทียบรีไฟแนนซ์)</span></label>
+                  <input type="number" v-model.number="member.oldInstallment" class="input input-bordered input-xs" />
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      `,
+      setup() {
+        return { fmtInt };
+      }
+    };
+
+    const LiveKpiPanel = {
+      components: { ThreeNetBar },
+      props: ['sim', 'onBookmark', 'onGoPreview'],
+      template: `
+        <div class="card bg-base-100 border border-base-content/10 shadow">
+          <div class="card-body space-y-4">
+            <div class="flex items-center justify-between">
+              <h2 class="card-title text-lg">สรุปผลแบบเรียลไทม์</h2>
+              <span class="badge" :class="sim.statusBadge">{{ sim.statusLabel }}</span>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+              <div class="stat bg-base-200/80 rounded-xl p-3">
+                <div class="stat-title text-xs">ค่างวดต่อเดือน</div>
+                <div class="stat-value text-xl text-secondary">{{ fmtInt(sim.effectiveInstallment) }}</div>
+                <div class="stat-desc text-[11px]">PMT {{ fmtInt(sim.formulaPMT) }}</div>
+              </div>
+              <div class="stat bg-base-200/80 rounded-xl p-3">
+                <div class="stat-title text-xs">เงินสดสุทธิเข้าบัญชี</div>
+                <div class="stat-value text-xl" :class="sim.netCash >= 0 ? 'text-success' : 'text-error'">
+                  {{ fmtInt(sim.netCash) }}
+                </div>
+                <div class="stat-desc text-[11px]">หักหุ้น/ประกัน/ปิดหนี้</div>
+              </div>
+              <div class="stat bg-base-200/80 rounded-xl p-3">
+                <div class="stat-title text-xs">เงินเดือนคงเหลือ</div>
+                <div class="stat-value text-xl">{{ fmtInt(sim.remainingSalary) }}</div>
+                <div class="stat-desc text-[11px]">{{ sim.remainingPct.toFixed(1) }}% ของรายได้</div>
+              </div>
+              <div class="stat bg-base-200/80 rounded-xl p-3">
+                <div class="stat-title text-xs">ซื้อหุ้นเพิ่ม</div>
+                <div class="stat-value text-xl text-info">{{ fmtInt(sim.buyMoreShares) }}</div>
+                <div class="stat-desc text-[11px]">ทุนประกัน {{ fmtInt(sim.insCapital) }}</div>
+              </div>
+            </div>
+
+            <three-net-bar
+              :loan-amount="sim.loanAmount"
+              :net-cash="sim.netCash"
+              :deductions="sim.buyMoreShares + sim.estimatedInsurance + sim.totalPayoff"
+            ></three-net-bar>
+
+            <div class="alert bg-base-200 text-xs py-2.5">
+              <span>{{ sim.advice }}</span>
+            </div>
+
+            <div v-if="sim.auditFlags.length" class="space-y-1.5">
+              <div v-for="(f, i) in sim.auditFlags" :key="i" class="alert text-xs py-2" :class="f.level === 'error' ? 'alert-error' : 'alert-warning'">
+                <span>{{ f.msg }}</span>
+              </div>
+            </div>
+
+            <div class="flex flex-col sm:flex-row gap-2 pt-1">
+              <button class="btn btn-outline flex-1" @click="onBookmark">ปักหมุดเทียบแผน</button>
+              <button class="btn btn-primary flex-1" @click="onGoPreview">ตรวจร่างแบบฟอร์ม →</button>
+            </div>
+          </div>
+        </div>
+      `,
+      setup() {
+        return { fmtInt };
+      }
+    };
+
+    const RefinancePanel = {
+      props: ['sim'],
+      template: `
+        <div class="card bg-base-100 border border-base-content/10 shadow">
+          <div class="card-body p-4 space-y-2 text-xs">
+            <div class="flex items-center justify-between">
+              <h3 class="font-bold text-sm">เปรียบเทียบรีไฟแนนซ์ (สัญญาเก่า vs แผนใหม่)</h3>
+              <span class="badge badge-ghost badge-xs">ชีต แบบใหม่หมด (2)</span>
+            </div>
+            <div class="grid grid-cols-3 gap-2 bg-base-200/70 p-3 rounded-xl">
+              <div>
+                <div class="opacity-60">ค่างวดเดิม</div>
+                <div class="font-semibold text-sm">{{ fmtInt(sim.oldInstallment) }}</div>
+              </div>
+              <div>
+                <div class="opacity-60">ค่างวดใหม่</div>
+                <div class="font-semibold text-sm text-secondary">{{ fmtInt(sim.effectiveInstallment) }}</div>
+              </div>
+              <div>
+                <div class="opacity-60">ส่วนต่าง/เดือน</div>
+                <div class="font-semibold text-sm" :class="sim.installmentDelta <= 0 ? 'text-success' : 'text-warning'">
+                  {{ sim.installmentDelta > 0 ? '+' : '' }}{{ fmtInt(sim.installmentDelta) }}
+                </div>
+              </div>
+            </div>
+            <div class="flex justify-between opacity-80">
+              <span>ดอกเบี้ยปิดสัญญาเก่า (ฉุกเฉิน + สามัญ):</span>
+              <b>{{ fmtMoney(sim.payoffInterest) }} บาท</b>
+            </div>
+          </div>
+        </div>
+      `,
+      setup() {
+        return { fmtInt, fmtMoney };
+      }
+    };
+
+    const MultiYearMatrix = {
+      props: ['rows', 'onSelectYears'],
+      template: `
+        <div class="card bg-base-100 border border-base-content/10 shadow">
+          <div class="card-body space-y-3">
+            <div class="flex flex-wrap justify-between items-center gap-2">
+              <div>
+                <h2 class="card-title text-base">ตารางเปรียบเทียบหลายระยะเวลา (5–15 ปี)</h2>
+                <p class="text-xs opacity-70">อ้างอิงแนวคิดชีต "คำนวณ ภ.6" — คลิกแถวเพื่อลองระยะเวลานั้นใน Playground</p>
+              </div>
+              <span class="badge badge-outline badge-xs">เทียบเบี้ยประกัน vs 7 ปี</span>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="table table-zebra table-xs sm:table-sm">
+                <thead>
+                  <tr>
+                    <th>ระยะเวลา</th>
+                    <th>จบอายุ</th>
+                    <th class="text-right">ค่างวด/ด.</th>
+                    <th class="text-right">เบี้ยประกัน</th>
+                    <th class="text-right">ต่างจาก 7 ปี</th>
+                    <th class="text-right">รับสุทธิ</th>
+                    <th class="text-right">เหลือเงินเดือน</th>
+                    <th>สถานะ</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr
+                    v-for="r in rows"
+                    :key="r.years"
+                    @click="onSelectYears(r.years)"
+                    class="cursor-pointer hover:bg-base-200"
+                  >
+                    <td><b>{{ r.years }} ปี</b> ({{ r.months }}ง)</td>
+                    <td>{{ r.retireAge }}</td>
+                    <td class="text-right font-medium">{{ fmtInt(r.installment) }}</td>
+                    <td class="text-right">{{ fmtInt(r.insurance) }}</td>
+                    <td class="text-right" :class="r.insuranceDeltaVs7Y <= 0 ? 'text-success' : 'text-warning'">
+                      {{ r.insuranceDeltaVs7Y > 0 ? '+' : '' }}{{ fmtInt(r.insuranceDeltaVs7Y) }}
+                    </td>
+                    <td class="text-right">{{ fmtInt(r.netCash) }}</td>
+                    <td class="text-right">{{ r.remainingPct.toFixed(1) }}%</td>
+                    <td>
+                      <span class="badge badge-xs" :class="r.eligible ? 'badge-success' : 'badge-error'">
+                        {{ r.eligible ? 'เข้าเกณฑ์' : 'ติดเงื่อนไข' }}
+                      </span>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `,
+      setup() {
+        return { fmtInt };
+      }
+    };
+
+    const VsScenarioGrid = {
+      props: ['scenarios', 'computeFn', 'onLoad', 'onRemove'],
+      template: `
+        <div class="card bg-base-100 border border-base-content/10 shadow">
+          <div class="card-body space-y-3">
+            <div class="flex justify-between items-center">
+              <h2 class="card-title text-base">VS Mode: แผนที่ปักหมุดไว้ ({{ scenarios.length }})</h2>
+              <span class="text-xs opacity-60">กด "นำกลับมาเล่น" เพื่อโหลดเข้าสไลเดอร์</span>
+            </div>
+            <div v-if="!scenarios.length" class="text-xs opacity-60 text-center py-4">ยังไม่มีแผนที่ปักหมุด</div>
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+              <div v-for="sc in scenarios" :key="sc.id" class="card bg-base-200/80 border border-base-content/10">
+                <div class="card-body p-3.5 space-y-1.5 text-xs">
+                  <div class="flex justify-between items-start gap-2">
+                    <b class="text-sm">{{ sc.nickname }}</b>
+                    <button class="btn btn-ghost btn-xs" @click="onRemove(sc.id)">✕</button>
+                  </div>
+                  <div class="opacity-70">กู้ {{ fmtInt(sc.loanAmount) }} • {{ sc.years }} ปี • {{ sc.shareRuleRate * 100 }}%</div>
+                  <div class="flex justify-between"><span>ค่างวด:</span><b>{{ fmtInt(computeFn(sc).effectiveInstallment) }}/ด.</b></div>
+                  <div class="flex justify-between"><span>รับสุทธิ:</span><b class="text-success">{{ fmtInt(computeFn(sc).netCash) }}</b></div>
+                  <div class="flex justify-between"><span>เหลือเงินเดือน:</span><b>{{ computeFn(sc).remainingPct.toFixed(1) }}%</b></div>
+                  <button class="btn btn-xs btn-outline btn-primary mt-1" @click="onLoad(sc)">นำกลับมาเล่น</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      `,
+      setup() {
+        return { fmtInt };
+      }
+    };
+
+    const OfficialFormSheet = {
+      props: ['submission', 'sim', 'onPrint', 'onSubmitForReview', 'onBackToPlayground'],
+      template: `
+        <div class="space-y-4">
+          <div class="no-print flex flex-wrap justify-between items-center gap-2 bg-base-100 p-4 rounded-2xl border border-base-content/10">
+            <div class="flex flex-wrap gap-2">
+              <button class="btn btn-sm btn-outline" @click="onBackToPlayground">← กลับไปปรับใน Playground</button>
+              <button class="btn btn-sm btn-primary" @click="onSubmitForReview">
+                ยืนยันส่งให้เจ้าหน้าที่ตรวจสอบ
+              </button>
+            </div>
+            <button
+              class="btn btn-sm btn-success"
+              :disabled="!submission || submission.status !== 'approved'"
+              @click="onPrint"
+            >
+              🖨️ พิมพ์แบบฟอร์มทางการ
+            </button>
+          </div>
+
+          <div v-if="submission && submission.status !== 'approved'" class="no-print alert alert-warning text-xs">
+            <span>สถานะ: <b>{{ submission.status }}</b> — ปุ่มพิมพ์เอกสารทางการจะปลดล็อกเมื่อเจ้าหน้าที่กด "ยืนยันถูกต้อง / อนุมัติพิมพ์" ในมุมมองเจ้าหน้าที่/บัญชี</span>
+          </div>
+
+          <div v-if="submission && sim" class="print-sheet card bg-base-100 border border-base-content/20 shadow-xl max-w-4xl mx-auto">
+            <div class="card-body space-y-4 text-xs sm:text-sm">
+              <div class="flex justify-between items-start border-b border-base-content/20 pb-3">
+                <div>
+                  <div class="text-xs opacity-70">สหกรณ์ออมทรัพย์ (Self-Service Form Mapping)</div>
+                  <h2 class="text-lg font-bold">ใบคำนวณเงินกู้ (ร่างจากระบบ Playground)</h2>
+                </div>
+                <div class="text-right text-xs space-y-0.5">
+                  <div>เลขที่คำขอ: <b>{{ submission.id }}</b></div>
+                  <div>สัญญาเลขที่: <b>{{ submission.staffOverride.contractNo }}</b></div>
+                  <div>สถานะ: <span class="badge badge-xs" :class="submission.status === 'approved' ? 'badge-success' : 'badge-warning'">{{ submission.status }}</span></div>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 bg-base-200/60 p-3 rounded-lg text-xs">
+                <div><span class="opacity-70">ชื่อ-สกุล:</span> <b>{{ submission.member.memberName }}</b></div>
+                <div><span class="opacity-70">สังกัด:</span> <b>{{ submission.member.unit }}</b></div>
+                <div><span class="opacity-70">อายุ / พ.ศ. เกิด:</span> <b>{{ sim.age }} ปี / {{ submission.member.birthYear }}</b></div>
+                <div><span class="opacity-70">เงินเดือน+เพิ่ม:</span> <b>{{ fmtMoney(submission.member.salary) }}</b></div>
+                <div><span class="opacity-70">หุ้นสะสมเดิม:</span> <b>{{ fmtMoney(submission.member.existingShares) }}</b></div>
+                <div><span class="opacity-70">ส่งหุ้น/เดือน:</span> <b>{{ fmtMoney(submission.member.monthlyShareDeposit) }}</b></div>
+              </div>
+
+              <div class="overflow-x-auto">
+                <table class="table table-zebra table-xs sm:table-sm">
+                  <thead>
+                    <tr>
+                      <th>รายการ</th>
+                      <th class="text-right">ค่าจากลูกค้า (Snapshot)</th>
+                      <th class="text-right">ค่าที่เจ้าหน้าที่ยืนยัน</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>ยอดขอกู้</td>
+                      <td class="text-right">{{ fmtMoney(submission.playground.loanAmount) }}</td>
+                      <td class="text-right">{{ fmtMoney(submission.playground.loanAmount) }}</td>
+                    </tr>
+                    <tr>
+                      <td>ระยะเวลาผ่อน (งวด / จบอายุ)</td>
+                      <td class="text-right">{{ sim.months }} งวด ({{ sim.retireAge }} ปี)</td>
+                      <td class="text-right">{{ sim.months }} งวด ({{ sim.retireAge }} ปี)</td>
+                    </tr>
+                    <tr>
+                      <td>ค่างวดต่อเดือน (5%/ปี)</td>
+                      <td class="text-right font-semibold">{{ fmtMoney(sim.effectiveInstallment) }}</td>
+                      <td class="text-right font-semibold">{{ fmtMoney(sim.effectiveInstallment) }}</td>
+                    </tr>
+                    <tr>
+                      <td>ซื้อหุ้นเพิ่ม ({{ submission.playground.shareRuleRate * 100 }}%)</td>
+                      <td class="text-right">{{ fmtMoney(sim.buyMoreShares) }}</td>
+                      <td class="text-right">{{ fmtMoney(sim.buyMoreShares) }}</td>
+                    </tr>
+                    <tr>
+                      <td>เบี้ยประกันชีวิต</td>
+                      <td class="text-right">{{ fmtMoney(sim.estimatedInsurance) }}</td>
+                      <td class="text-right">{{ fmtMoney(submission.staffOverride.verifiedInsurance) }}</td>
+                    </tr>
+                    <tr>
+                      <td>ดอกเบี้ยปิดสัญญาเก่า</td>
+                      <td class="text-right">{{ fmtMoney(sim.payoffInterest) }}</td>
+                      <td class="text-right">{{ fmtMoney(submission.staffOverride.verifiedPayoffInterest) }}</td>
+                    </tr>
+                    <tr>
+                      <td>เงินเดือนคงเหลือ</td>
+                      <td class="text-right">{{ fmtMoney(sim.remainingSalary) }} ({{ sim.remainingPct.toFixed(1) }}%)</td>
+                      <td class="text-right">{{ fmtMoney(sim.remainingSalary) }} ({{ sim.remainingPct.toFixed(1) }}%)</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <div class="border border-base-content/20 rounded-lg p-3">
+                  <div class="font-semibold mb-1">ผู้ค้ำประกัน</div>
+                  <div>1. {{ submission.member.guarantor1 }}</div>
+                  <div>2. {{ submission.member.guarantor2 }}</div>
+                </div>
+                <div class="border border-base-content/20 rounded-lg p-3">
+                  <div class="font-semibold mb-1">บันทึกเจ้าหน้าที่</div>
+                  <div>{{ submission.staffOverride.staffNote }}</div>
+                  <div class="mt-1 opacity-70">ผู้ตรวจ: {{ submission.staffOverride.checkedBy || '________________' }}</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      `,
+      setup() {
+        return { fmtMoney };
+      }
+    };
+
+    const StaffReviewQueue = {
+      props: ['submissions', 'activeId', 'onSelect', 'onSetStatus'],
+      template: `
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <div class="lg:col-span-4 card bg-base-100 border border-base-content/10 shadow">
+            <div class="card-body p-4 space-y-2.5">
+              <h2 class="card-title text-sm">คิวคำขอ ({{ submissions.length }})</h2>
+              <div
+                v-for="sub in submissions"
+                :key="sub.id"
+                @click="onSelect(sub.id)"
+                class="p-3 rounded-xl border cursor-pointer text-xs transition"
+                :class="sub.id === activeId ? 'border-secondary bg-base-200' : 'border-base-content/10 hover:bg-base-200/50'"
+              >
+                <div class="flex justify-between items-center">
+                  <b>{{ sub.id }}</b>
+                  <span class="badge badge-xs" :class="sub.status === 'approved' ? 'badge-success' : sub.status === 'needs_fix' ? 'badge-error' : 'badge-warning'">{{ sub.status }}</span>
+                </div>
+                <div class="mt-1 font-medium">{{ sub.member.memberName }}</div>
+                <div class="opacity-70">{{ sub.nickname }} • {{ fmtInt(sub.playground.loanAmount) }} บ.</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="lg:col-span-8 card bg-base-100 border border-base-content/10 shadow" v-if="currentSub">
+            <div class="card-body space-y-4">
+              <div class="flex flex-wrap justify-between items-center gap-2">
+                <div>
+                  <h2 class="card-title text-base">ตรวจทาน & ยืนยัน Diff: {{ currentSub.id }}</h2>
+                  <p class="text-xs opacity-70">ส่งเมื่อ {{ currentSub.submittedAt }}</p>
+                </div>
+                <router-link to="/preview" class="btn btn-xs sm:btn-sm btn-outline">เปิดหน้าฟอร์มพิมพ์</router-link>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <div class="form-control">
+                  <label class="label py-1"><span class="label-text">เลขที่สัญญาเงินกู้</span></label>
+                  <input type="text" v-model="currentSub.staffOverride.contractNo" class="input input-bordered input-sm" />
+                </div>
+                <div class="form-control">
+                  <label class="label py-1"><span class="label-text">ชื่อเจ้าหน้าที่ผู้ตรวจสอบ</span></label>
+                  <input type="text" v-model="currentSub.staffOverride.checkedBy" class="input input-bordered input-sm" />
+                </div>
+                <div class="form-control">
+                  <label class="label py-1"><span class="label-text">ดอกเบี้ยปิดสัญญาจริง (บาท)</span></label>
+                  <input type="number" step="0.01" v-model.number="currentSub.staffOverride.verifiedPayoffInterest" class="input input-bordered input-sm" />
+                </div>
+                <div class="form-control">
+                  <label class="label py-1"><span class="label-text">เบี้ยประกันชีวิตจริง (บาท)</span></label>
+                  <input type="number" step="0.01" v-model.number="currentSub.staffOverride.verifiedInsurance" class="input input-bordered input-sm" />
+                </div>
+              </div>
+
+              <div class="form-control">
+                <label class="label py-1"><span class="label-text text-xs">หมายเหตุการตรวจสอบ</span></label>
+                <textarea v-model="currentSub.staffOverride.staffNote" class="textarea textarea-bordered textarea-sm" rows="2"></textarea>
+              </div>
+
+              <div class="flex flex-wrap gap-2">
+                <button class="btn btn-sm btn-success" @click="onSetStatus('approved')">✓ ยืนยันถูกต้อง / อนุมัติพิมพ์</button>
+                <button class="btn btn-sm btn-warning btn-outline" @click="onSetStatus('needs_fix')">! ส่งกลับให้แก้ไข</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      `,
+      setup(props) {
+        const currentSub = computed(() =>
+          props.submissions.find((s) => s.id === props.activeId) || props.submissions[0]
+        );
+        return { currentSub, fmtInt };
+      }
+    };
+
+    const AccountingAuditView = {
+      props: ['journal', 'auditFindings', 'sim'],
+      template: `
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <!-- Journal Preview (ชีต ลงบัญชี & คำนวณ) -->
+          <div class="lg:col-span-7 card bg-base-100 border border-base-content/10 shadow">
+            <div class="card-body space-y-3">
+              <div class="flex justify-between items-center">
+                <div>
+                  <h2 class="card-title text-base">พรีวิวสมุดรายวันทั่วไป (Dr / Cr)</h2>
+                  <p class="text-xs opacity-70">อ้างอิงชีต "ลงบัญชี" และ "คำนวณ" (ซ่อนจากมุมมองลูกค้า)</p>
+                </div>
+                <span class="badge badge-sm" :class="journal.balanced ? 'badge-success' : 'badge-error'">
+                  {{ journal.balanced ? 'ยอดดุลตรงกัน' : 'ยอดไม่สมดุล' }}
+                </span>
+              </div>
+              <div class="overflow-x-auto">
+                <table class="table table-zebra table-xs sm:table-sm">
+                  <thead>
+                    <tr>
+                      <th>บัญชี</th>
+                      <th class="text-center">Dr/Cr</th>
+                      <th class="text-right">จำนวนเงิน</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="(row, i) in journal.entries" :key="i">
+                      <td>{{ row.account }}</td>
+                      <td class="text-center font-semibold">{{ row.side }}</td>
+                      <td class="text-right">{{ fmtMoney(row.amount) }}</td>
+                    </tr>
+                  </tbody>
+                  <tfoot>
+                    <tr class="font-bold">
+                      <td>รวมเดบิต / เครดิต</td>
+                      <td class="text-center">Dr = Cr</td>
+                      <td class="text-right">{{ fmtMoney(journal.totalDr) }} / {{ fmtMoney(journal.totalCr) }}</td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- Excel Audit Guard (#REF! Detection) -->
+          <div class="lg:col-span-5 card bg-base-100 border border-base-content/10 shadow">
+            <div class="card-body space-y-3">
+              <h2 class="card-title text-base">Audit Guard: จุดตรวจจากไฟล์ Excel</h2>
+              <div v-for="(item, idx) in auditFindings" :key="idx" class="alert text-xs flex-col items-start gap-1" :class="item.severity === 'warning' ? 'alert-warning' : 'alert-info'">
+                <div class="font-bold">{{ item.sheet }} ({{ item.rows }}) • {{ item.code }}</div>
+                <div>{{ item.summary }}</div>
+                <div class="opacity-80">แนวทาง: {{ item.recommendation }}</div>
+              </div>
+              <div class="bg-base-200/70 rounded-xl p-3 text-xs space-y-1">
+                <div class="font-semibold">สรุปยอดโอนธนาคารสุทธิ (ตามค่าที่ยืนยัน)</div>
+                <div class="text-lg font-bold text-success">{{ fmtMoney(journal.netBankTransfer) }} บาท</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      `,
+      setup() {
+        return { fmtMoney };
+      }
+    };
+
+    // =========================================================================
+    // ROOT APP & ROUTER
+    // =========================================================================
+    const config = useCoopConfig();
+    const engine = useLoanEngine(config);
+    const repo = createLocalStorageRepository(config);
+    const store = reactive(createDefaultState(config));
+
+    function showToast(message, type = 'info') {
+      store.toast = { message, type };
+      clearTimeout(window.__coopToastTimer);
+      window.__coopToastTimer = setTimeout(() => {
+        store.toast = null;
+      }, 3200);
+    }
+
+    async function persistStore() {
+      store.isSyncing = true;
+      try {
+        await repo.saveState({
+          theme: store.theme,
+          roleMode: store.roleMode,
+          memberInput: store.memberInput,
+          playgroundSnapshot: store.playgroundSnapshot,
+          scenarios: store.scenarios,
+          submissions: store.submissions,
+          activeSubmissionId: store.activeSubmissionId
+        });
+      } finally {
+        store.isSyncing = false;
+      }
+    }
+
+    watch(
+      () =>
+        JSON.stringify({
+          theme: store.theme,
+          roleMode: store.roleMode,
+          memberInput: store.memberInput,
+          playgroundSnapshot: store.playgroundSnapshot,
+          scenarios: store.scenarios,
+          submissions: store.submissions,
+          activeSubmissionId: store.activeSubmissionId
+        }),
+      () => {
+        persistStore();
+      }
+    );
+
+    watch(
+      () => store.theme,
+      (t) => document.documentElement.setAttribute('data-theme', t),
+      { immediate: true }
+    );
+
+    // Views
+    const PlaygroundPage = {
+      components: { ContextBanner, LoanSlidersCard, LiveKpiPanel, RefinancePanel, MultiYearMatrix, VsScenarioGrid },
+      setup() {
+        const router = useRouter();
+        const sim = computed(() => engine.computeLoanSimulation(store.memberInput, store.playgroundSnapshot));
+        const matrixRows = computed(() => engine.buildMultiYearMatrix(store.memberInput, store.playgroundSnapshot));
+
+        function applyPreset(kind) {
+          if (kind === 'payoff') {
+            store.playgroundSnapshot.nickname = 'ปิดหนี้เดิมให้จบ';
+            store.playgroundSnapshot.loanAmount = 2400000;
+            store.playgroundSnapshot.years = 7;
+            store.playgroundSnapshot.includePayoff = true;
+            store.playgroundSnapshot.includeBureau = true;
+            showToast('โหลด Preset: ปิดหนี้เดิมให้จบ', 'info');
+          } else if (kind === 'light') {
+            store.playgroundSnapshot.nickname = 'ผ่อนเบา 12 ปี';
+            store.playgroundSnapshot.loanAmount = 2400000;
+            store.playgroundSnapshot.years = 12;
+            store.playgroundSnapshot.includePayoff = true;
+            store.playgroundSnapshot.includeBureau = true;
+            showToast('โหลด Preset: ผ่อนเบา 12 ปี', 'info');
+          } else {
+            store.playgroundSnapshot.nickname = 'เพดานสูงสุด';
+            store.playgroundSnapshot.loanAmount = 3200000;
+            store.playgroundSnapshot.years = 10;
+            store.playgroundSnapshot.includePayoff = true;
+            store.playgroundSnapshot.includeBureau = true;
+            showToast('โหลด Preset: เพดานสูงสุด', 'info');
+          }
+        }
+
+        function bookmarkScenario() {
+          store.scenarios.unshift({
+            id: 'sc-' + Date.now(),
+            nickname: store.playgroundSnapshot.nickname || `แผน ${store.scenarios.length + 1}`,
+            loanAmount: store.playgroundSnapshot.loanAmount,
+            years: store.playgroundSnapshot.years,
+            shareRuleRate: store.playgroundSnapshot.shareRuleRate,
+            includePayoff: store.playgroundSnapshot.includePayoff,
+            includeBureau: store.playgroundSnapshot.includeBureau
+          });
+          if (store.scenarios.length > 4) store.scenarios.pop();
+          showToast('ปักหมุดแผนไว้เทียบใน VS Mode แล้ว', 'success');
+        }
+
+        function loadScenario(sc) {
+          Object.assign(store.playgroundSnapshot, sc);
+          showToast(`โหลด "${sc.nickname}" ขึ้นมาเล่นต่อ`, 'info');
+        }
+
+        function removeScenario(id) {
+          store.scenarios = store.scenarios.filter((s) => s.id !== id);
+        }
+
+        function computeForScenario(sc) {
+          return engine.computeLoanSimulation(store.memberInput, { ...store.playgroundSnapshot, ...sc });
+        }
+
+        function goPreview() {
+          router.push('/preview');
+        }
+
+        return {
+          store,
+          sim,
+          matrixRows,
+          applyPreset,
+          bookmarkScenario,
+          loadScenario,
+          removeScenario,
+          computeForScenario,
+          goPreview
+        };
+      },
+      template: `
+        <div class="space-y-5 pb-20">
+          <context-banner
+            :role-mode="store.roleMode"
+            :step-index="1"
+            where="1. Financial Playground (ลูกค้า)"
+            doing="ทดลองปรับวงเงิน ระยะเวลาผ่อน ปิดหนี้ และเทียบตาราง 5-15 ปี"
+            goal="หาแผนที่สบายตัว แล้วไปตรวจร่างแบบฟอร์มก่อนส่งให้เจ้าหน้าที่"
+          />
+
+          <div class="grid grid-cols-1 xl:grid-cols-12 gap-5">
+            <div class="xl:col-span-7 space-y-5">
+              <loan-sliders-card
+                :member="store.memberInput"
+                :playground="store.playgroundSnapshot"
+                :sim="sim"
+                :on-apply-preset="applyPreset"
+              />
+              <refinance-panel :sim="sim" />
+            </div>
+            <div class="xl:col-span-5">
+              <live-kpi-panel
+                :sim="sim"
+                :on-bookmark="bookmarkScenario"
+                :on-go-preview="goPreview"
+              />
+            </div>
+          </div>
+
+          <multi-year-matrix
+            :rows="matrixRows"
+            :on-select-years="(y) => { store.playgroundSnapshot.years = y; showToast('ปรับระยะเวลาเป็น ' + y + ' ปี', 'info'); }"
+          />
+
+          <vs-scenario-grid
+            :scenarios="store.scenarios"
+            :compute-fn="computeForScenario"
+            :on-load="loadScenario"
+            :on-remove="removeScenario"
+          />
+
+          <div class="sticky-cta flex justify-end">
+            <button class="btn btn-primary shadow-xl" @click="goPreview">
+              เป้าหมายถัดไป: ตรวจร่างแบบฟอร์ม →
+            </button>
+          </div>
+        </div>
+      `
+    };
+
+    const PreviewPage = {
+      components: { ContextBanner, OfficialFormSheet },
+      setup() {
+        const router = useRouter();
+        const activeSub = computed(() =>
+          store.submissions.find((s) => s.id === store.activeSubmissionId) || store.submissions[0]
+        );
+        const sim = computed(() => {
+          if (!activeSub.value) return engine.computeLoanSimulation(store.memberInput, store.playgroundSnapshot);
+          return engine.computeLoanSimulation(activeSub.value.member, activeSub.value.playground);
+        });
+
+        function submitForReview() {
+          const currentSim = engine.computeLoanSimulation(store.memberInput, store.playgroundSnapshot);
+          const id = 'REQ-2569-' + String(store.submissions.length + 1).padStart(3, '0');
+          const sub = {
+            id,
+            submittedAt: new Date().toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short' }),
+            status: 'pending_review',
+            nickname: store.playgroundSnapshot.nickname || 'แผนจาก Playground',
+            member: JSON.parse(JSON.stringify(store.memberInput)),
+            playground: JSON.parse(JSON.stringify(store.playgroundSnapshot)),
+            staffOverride: {
+              verifiedPayoffInterest: currentSim.payoffInterest,
+              verifiedInsurance: currentSim.estimatedInsurance,
+              contractNo: '_______ / 70',
+              staffNote: 'ส่งจาก Playground รอเจ้าหน้าที่ตรวจทานกับเอกสารจริง',
+              checkedBy: ''
+            }
+          };
+          store.submissions.unshift(sub);
+          store.activeSubmissionId = id;
+          showToast(`ล็อก Snapshot และส่ง ${id} เข้าคิวเจ้าหน้าที่แล้ว`, 'success');
+        }
+
+        return {
+          store,
+          activeSub,
+          sim,
+          submitForReview,
+          printForm: () => window.print(),
+          backPlayground: () => router.push('/playground')
+        };
+      },
+      template: `
+        <div class="space-y-5 pb-16">
+          <context-banner
+            :role-mode="store.roleMode"
+            :step-index="2"
+            where="2. Preview & Form Mapping"
+            doing="ตรวจทานร่างใบคำนวณเงินกู้ที่แมปจาก Playground"
+            goal="ยืนยันส่งให้เจ้าหน้าที่ตรวจสอบ และรอปลดล็อกปุ่มพิมพ์ทางการ"
+          />
+          <official-form-sheet
+            :submission="activeSub"
+            :sim="sim"
+            :on-print="printForm"
+            :on-submit-for-review="submitForReview"
+            :on-back-to-playground="backPlayground"
+          />
+        </div>
+      `
+    };
+
+    const StaffPage = {
+      components: { ContextBanner, StaffReviewQueue, AccountingAuditView },
+      setup() {
+        const currentSub = computed(() =>
+          store.submissions.find((s) => s.id === store.activeSubmissionId) || store.submissions[0]
+        );
+        const sim = computed(() => {
+          if (!currentSub.value) return engine.computeLoanSimulation(store.memberInput, store.playgroundSnapshot);
+          return engine.computeLoanSimulation(currentSub.value.member, currentSub.value.playground);
+        });
+        const journal = computed(() => {
+          if (!currentSub.value) return { entries: [], totalDr: 0, totalCr: 0, balanced: true, netBankTransfer: 0 };
+          return engine.buildJournalPreview(currentSub.value, sim.value);
+        });
+
+        function setStatus(status) {
+          if (!currentSub.value) return;
+          currentSub.value.status = status;
+          if (!currentSub.value.staffOverride.checkedBy) {
+            currentSub.value.staffOverride.checkedBy = 'เจ้าหน้าที่สหกรณ์ (ยืนยันแล้ว)';
+          }
+          showToast(
+            status === 'approved' ? 'อนุมัติและปลดล็อกพิมพ์แบบฟอร์มทางการแล้ว' : 'ส่งกลับสถานะต้องแก้ไข',
+            status === 'approved' ? 'success' : 'warning'
+          );
+        }
+
+        return {
+          store,
+          config,
+          sim,
+          journal,
+          setStatus
+        };
+      },
+      template: `
+        <div class="space-y-5 pb-16">
+          <context-banner
+            :role-mode="store.roleMode"
+            :step-index="3"
+            where="3. Staff Review & Accounting Audit"
+            doing="ตรวจ Diff ยอดปิดหนี้ เบี้ยประกัน สมุดรายวัน Dr/Cr และจุด #REF! จาก Excel"
+            goal="ยืนยันความถูกต้องเพื่อปลดล็อกการพิมพ์เอกสารทางการของสหกรณ์"
+          />
+          <staff-review-queue
+            :submissions="store.submissions"
+            :active-id="store.activeSubmissionId"
+            :on-select="(id) => store.activeSubmissionId = id"
+            :on-set-status="setStatus"
+          />
+          <accounting-audit-view
+            :journal="journal"
+            :audit-findings="config.excelAuditFindings"
+            :sim="sim"
+          />
+        </div>
+      `
+    };
+
+    const router = createRouter({
+      history: createWebHashHistory(),
+      routes: [
+        { path: '/', redirect: '/playground' },
+        { path: '/playground', component: PlaygroundPage },
+        { path: '/preview', component: PreviewPage },
+        { path: '/staff', component: StaffPage }
+      ]
+    });
+
+    const RootApp = {
+      components: { NavbarShell },
+      setup() {
+        const rtr = useRouter();
+
+        onMounted(async () => {
+          const saved = await repo.loadState();
+          if (saved) {
+            Object.assign(store, saved);
+          }
+        });
+
+        function switchRole(role) {
+          store.roleMode = role;
+          rtr.push(role === 'staff' ? '/staff' : '/playground');
+        }
+
+        function toggleTheme() {
+          store.theme = store.theme === 'dark' ? 'cupcake' : 'dark';
+        }
+
+        function exportJson() {
+          const payload = JSON.stringify({
+            memberInput: store.memberInput,
+            playgroundSnapshot: store.playgroundSnapshot,
+            scenarios: store.scenarios,
+            submissions: store.submissions
+          }, null, 2);
+          const blob = new Blob([payload], { type: 'application/json' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = 'coop_loan_playground_v2_state.json';
+          a.click();
+          URL.revokeObjectURL(url);
+          showToast('Export JSON เรียบร้อย', 'success');
+        }
+
+        function openImport() {
+          store.importText = '';
+          store.showImportModal = true;
+        }
+
+        function confirmImport() {
+          try {
+            const parsed = JSON.parse(store.importText);
+            if (parsed.memberInput) Object.assign(store.memberInput, parsed.memberInput);
+            if (parsed.playgroundSnapshot) Object.assign(store.playgroundSnapshot, parsed.playgroundSnapshot);
+            if (Array.isArray(parsed.scenarios)) store.scenarios = parsed.scenarios;
+            if (Array.isArray(parsed.submissions)) store.submissions = parsed.submissions;
+            store.showImportModal = false;
+            showToast('Import JSON สำเร็จ', 'success');
+          } catch {
+            showToast('JSON ไม่ถูกต้อง กรุณาตรวจสอบรูปแบบ', 'warning');
+          }
+        }
+
+        async function confirmReset() {
+          await repo.clearState();
+          const fresh = createDefaultState(config);
+          Object.assign(store, fresh);
+          store.showResetModal = false;
+          showToast('รีเซ็ตค่าเริ่มต้นเรียบร้อย', 'info');
+        }
+
+        return {
+          store,
+          switchRole,
+          toggleTheme,
+          exportJson,
+          openImport,
+          confirmImport,
+          confirmReset
+        };
+      },
+      template: `
+        <div class="min-h-screen flex flex-col">
+          <navbar-shell
+            :store="store"
+            @switch-role="switchRole"
+            @on-toggle-theme="toggleTheme"
+            @on-export-json="exportJson"
+            @on-open-import="openImport"
+            @on-open-reset="store.showResetModal = true"
+          />
+
+          <main class="flex-1 max-w-7xl w-full mx-auto p-3 sm:p-6">
+            <router-view />
+          </main>
+
+          <!-- Reset Confirm Modal (DaisyUI, no alert/confirm) -->
+          <div v-if="store.showResetModal" class="modal modal-open no-print">
+            <div class="modal-box">
+              <h3 class="font-bold text-lg">ยืนยันการรีเซ็ตข้อมูล?</h3>
+              <p class="py-3 text-sm opacity-80">ข้อมูลแผนที่ปักหมุด ร่างคำขอ และสถานะการอนุมัติในเครื่องนี้จะถูกล้างกลับเป็นค่าเริ่มต้น</p>
+              <div class="modal-action">
+                <button class="btn btn-ghost btn-sm" @click="store.showResetModal = false">ยกเลิก</button>
+                <button class="btn btn-error btn-sm" @click="confirmReset">ยืนยันรีเซ็ต</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Import JSON Modal -->
+          <div v-if="store.showImportModal" class="modal modal-open no-print">
+            <div class="modal-box">
+              <h3 class="font-bold text-lg">Import State JSON</h3>
+              <textarea v-model="store.importText" class="textarea textarea-bordered w-full h-40 text-xs mt-3" placeholder="วาง JSON ที่ Export ไว้ที่นี่"></textarea>
+              <div class="modal-action">
+                <button class="btn btn-ghost btn-sm" @click="store.showImportModal = false">ปิด</button>
+                <button class="btn btn-primary btn-sm" @click="confirmImport">นำเข้าข้อมูล</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Toast -->
+          <div v-if="store.toast" class="toast toast-end z-50 no-print">
+            <div class="alert shadow-lg text-xs sm:text-sm" :class="store.toast.type === 'success' ? 'alert-success' : store.toast.type === 'warning' ? 'alert-warning' : 'alert-info'">
+              <span>{{ store.toast.message }}</span>
+            </div>
+          </div>
+        </div>
+      `
+    };
+
+    const app = createApp(RootApp);
+    app.use(router);
+    app.mount('#app');
+  </script>
+</body>
+</html>
