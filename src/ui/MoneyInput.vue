@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
-import { readNumber } from '../domain/digits.js'
+import { hasMinus, readNumber } from '../domain/digits.js'
 // ช่องตัวเลขที่ใส่ลูกน้ำให้เอง ไม่จัดรูปแบบระหว่างพิมพ์ เคอร์เซอร์จึงไม่กระโดด
 const model = defineModel({ type: Number })
 const props = defineProps({ unit: { type: String, default: 'บาท' }, plain: Boolean, min: { type: Number, default: 0 }, max: { type: Number, default: 1e9 }, invalid: Boolean, disabled: Boolean, id: String, label: String })
@@ -31,6 +31,8 @@ const onBlur = () => {
   focused = false
   const low = (latest ?? 0) < props.min
   if (low) put(props.min)
+  const minus = !low && !over && latest > 0 && hasMinus(text.value)
+  if (minus) fixed.value = { at: latest, text: `ช่องนี้ใส่ค่าติดลบไม่ได้ ใช้ ${fmt(latest)} แทน` }
   if (low || over) fixed.value = { at: latest, text: `${low ? 'ต่ำสุด' : 'สูงสุด'} ${fmt(latest)} ${props.unit} ปรับให้แล้ว` }
   text.value = fmt(latest)
   emit('commit', latest)
@@ -39,7 +41,7 @@ const onBlur = () => {
 <template>
   <span class="block w-full min-w-0">
   <label class="input w-full h-11 text-base" :class="{ 'input-error': invalid }">
-    <input :id="id" :aria-label="label" :value="text" :disabled="disabled" inputmode="decimal" autocomplete="off" class="num text-right" :placeholder="model === 0 ? '0' : undefined" @focus="onFocus" @click="onClick" @input="onInput" @blur="onBlur" />
+    <input :id="id" :aria-label="label" :value="text" :disabled="disabled" :aria-invalid="invalid || undefined" inputmode="decimal" autocomplete="off" class="num text-right" :placeholder="model === 0 ? '0' : undefined" @focus="onFocus" @click="onClick" @input="onInput" @blur="onBlur" />
     <span v-if="unit" class="muted text-sm">{{ unit }}</span>
   </label>
   <span v-if="notice" role="status" class="block text-sm text-warning font-medium mt-1 num">{{ notice }}</span>

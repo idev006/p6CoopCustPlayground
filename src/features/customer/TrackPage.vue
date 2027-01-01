@@ -53,8 +53,8 @@ const fix = () => (risk.value ? replace.value.open() : edit())
   <CustomerFrame :current="3" now="ดูว่าคำขอไปถึงไหนแล้ว" goal="ได้เลขที่สัญญาและนัดเซ็นเอกสาร">
     <div class="wrap py-6 grid gap-6">
       <div v-if="!r" class="panel text-center py-12">
-        <h1 class="!text-2xl">ยังไม่มีคำขอที่ส่งไป</h1>
-        <p class="muted mt-2 mb-5">ลองเล่นจนได้แผนที่พอใจ แล้วกดส่ง คำขอจะมาอยู่ที่นี่</p>
+        <h1 class="!text-2xl">{{ id ? `ไม่พบคำขอ ${id.slice(0, 30)}` : 'ยังไม่มีคำขอที่ส่งไป' }}</h1>
+        <p class="muted mt-2 mb-5">{{ id ? 'คำขอเก็บไว้เฉพาะในเครื่องที่ส่ง ตรวจเลขที่คำขอ หรือเปิดจากเครื่องเดิม' : 'ลองเล่นจนได้แผนที่พอใจ แล้วกดส่ง คำขอจะมาอยู่ที่นี่' }}</p>
         <router-link :to="draft.started ? '/play' : '/'" class="btn btn-primary">ไปทดลองเล่น</router-link>
       </div>
       <template v-else>

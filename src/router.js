@@ -1,6 +1,7 @@
 import { createRouter, createWebHashHistory } from 'vue-router'
 import { questionFor } from './application/profileQuestions.js'
 import { slideBetweenPages } from './ui/slideBetweenPages.js'
+import { useToast } from './ui/useToast.js'
 import { useDraft } from './stores/draft.js'
 import { useRequests } from './stores/requests.js'
 import { useSession } from './stores/session.js'
@@ -51,7 +52,10 @@ export function createAppRouter() {
     if (to.meta.needs === 'ready' && !draft.ready) return draft.started ? { name: 'profile', query: { check: 1 } } : { name: 'home' }
     if (to.meta.needs === 'request' || to.meta.needs === 'record') {
       const r = useRequests().byId(to.params.id)
-      if (!r) return { name: 'queue' }
+      if (!r) {
+        useToast().show(`ไม่พบคำขอ ${String(to.params.id).slice(0, 30)} ในเครื่องนี้ เลือกคำขอจากคิวแทน`, 'error')
+        return { name: 'queue' }
+      }
       if (to.meta.needs === 'record' && !r.record) return { name: 'case', params: { id: r.id } }
     }
   })

@@ -14,6 +14,21 @@ export const DEFAULT_POLICY = Object.freeze({
   maxLoan: 4000000,
 })
 
+/** ช่องระเบียบที่ใช้ไม่ได้ พร้อมเหตุผลของแต่ละช่อง form เป็นค่าที่เห็นบนจอ (ช่อง % เป็น 5 ไม่ใช่ 0.05) */
+export function policyProblems(form, policy) {
+  const out = {}
+  for (const f of POLICY_FIELDS) {
+    if (f.options) continue
+    const v = form[f.key]
+    if (v == null || v === '') out[f.key] = 'กรอกตัวเลขในช่องนี้'
+    else if (!(v > 0 || (f.zeroOk && v === 0))) out[f.key] = 'ต้องมากกว่า 0'
+    else if (f.unit.startsWith('%') && v >= 100) out[f.key] = 'ต้องน้อยกว่า 100%'
+  }
+  if (!out.maxLoan && form.maxLoan <= policy.minLoan) out.maxLoan = `ต้องมากกว่าวงเงินขั้นต่ำ ${policy.minLoan.toLocaleString('en-US')} บาท`
+  if (!out.maxYears && form.maxYears < policy.minYears) out.maxYears = `ต้องอย่างน้อย ${policy.minYears} ปี`
+  return out
+}
+
 // source: 'excel' = พบในไฟล์จริง, 'assumed' = ยังไม่พบหลักฐาน ต้องให้สหกรณ์ยืนยัน
 export const POLICY_FIELDS = [
   { key: 'interestRate', label: 'ดอกเบี้ยเงินกู้ต่อปี', unit: '%', percent: true, step: 0.25, source: 'excel', note: 'อัตราตามใบคำนวณของสหกรณ์ คิดดอกเบี้ยเป็นรายวัน' },

@@ -1,3 +1,4 @@
+import { isTooOld } from '../domain/gates.js'
 import { yearBE } from '../domain/dates.js'
 // คำถามในหน้า "ข้อมูลของฉัน" เรียงจากง่ายไปยาก หนึ่งหน้าถามเรื่องเดียว
 // keys = ช่องบังคับของกลุ่มนั้น ตรงกับชื่อใน draft.errors
@@ -31,4 +32,11 @@ export function birthYearError(birthYear, today, policy) {
   if (now - be >= 18 && now - be <= policy.maxEndAge) return `กรอกเป็น พ.ศ. ค.ศ. ${birthYear} คือ พ.ศ. ${be}`
   if (age > policy.maxEndAge && age <= 110) return `อายุ ${age} ปี เกินเกณฑ์ ${policy.maxEndAge} ปี ให้ปรึกษาเจ้าหน้าที่`
   return age >= 0 && age < 18 ? 'อายุต้อง 18 ปีขึ้นไป' : 'กรอกปีเกิดเป็น พ.ศ. เช่น 2525'
+}
+
+/** อายุยังกรอกได้ แต่แม้ผ่อนสั้นที่สุดก็จบเกินเกณฑ์ บอกตั้งแต่ตอนกรอก ว่าง = ไม่ต้องเตือน */
+export function tooOldNote(birthYear, payoutDate, policy) {
+  const age = yearBE(payoutDate) - Number(birthYear || 0)
+  if (!birthYear || !isTooOld(age, policy)) return ''
+  return `อายุ ${age} ปี ผ่อนสั้นที่สุด ${policy.minYears} ปี จะจบตอนอายุ ${age + policy.minYears} เกินเกณฑ์ ${policy.maxEndAge} ปี ลองคำนวณต่อได้ แต่ควรปรึกษาเจ้าหน้าที่ก่อน`
 }

@@ -24,13 +24,13 @@ function switchTo(role) { if (role !== area.value) router.push(role === 'staff' 
     <header class="app-header no-print text-white" :class="area === 'staff' ? 'bg-[#0b5152]' : 'bg-[#2b2860]'">
       <div class="wrap flex items-center gap-x-2 sm:gap-x-4 min-h-14 py-1.5">
         <router-link to="/" class="flex items-center gap-2.5 mr-auto min-h-11">
-          <svg viewBox="0 0 32 32" class="size-8 shrink-0" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="#f2b72c" /><circle cx="16" cy="16" r="11.5" fill="none" stroke="#9a6a00" stroke-width="1.4" /><path d="M10 20.5h12M11.5 17h9M13 13.500h6" stroke="#5c3f00" stroke-width="2.2" stroke-linecap="round" /></svg>
+          <svg viewBox="0 0 32 32" class="size-8 shrink-0 max-[22rem]:hidden" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="#f2b72c" /><circle cx="16" cy="16" r="11.5" fill="none" stroke="#9a6a00" stroke-width="1.4" /><path d="M10 20.5h12M11.5 17h9M13 13.500h6" stroke="#5c3f00" stroke-width="2.2" stroke-linecap="round" /></svg>
           <span class="leading-tight whitespace-nowrap"><b class="font-semibold block">วางแผนเงินกู้</b><span class="text-[0.78rem] sm:text-[0.82rem] opacity-85">สอ.ตำรวจภูธรภาค 6</span></span>
         </router-link>
-        <div class="flex rounded-lg bg-black/25 p-1" role="group" aria-label="เลือกมุมมอง">
-          <button v-for="v in views" :key="v.role" type="button" class="flex items-center gap-1.5 px-2.5 sm:px-3 min-h-9 rounded-md cursor-pointer text-[0.95rem]" :class="v.on ? 'bg-white text-[#1f1c3a] font-semibold' : 'hover:bg-white/14'" :aria-pressed="v.on" @click="switchTo(v.role)"><Icon :name="v.icon" class="hidden sm:block" />{{ v.label }}</button>
+        <div class="flex shrink-0 rounded-lg bg-black/25 p-1" role="group" aria-label="เลือกมุมมอง">
+          <button v-for="v in views" :key="v.role" type="button" class="flex items-center gap-1.5 px-2 sm:px-3 min-h-9 rounded-md cursor-pointer whitespace-nowrap text-[0.875rem] sm:text-[0.95rem]" :class="v.on ? 'bg-white text-[#1f1c3a] font-semibold' : 'hover:bg-white/14'" :aria-pressed="v.on" @click="switchTo(v.role)"><Icon :name="v.icon" class="hidden sm:block" />{{ v.label }}</button>
         </div>
-          <button type="button" class="size-11 -mr-2 grid place-items-center rounded-lg hover:bg-white/12 cursor-pointer" :aria-label="session.theme === 'coop' ? 'ใช้ธีมมืด' : 'ใช้ธีมสว่าง'" @click="session.toggleTheme()">
+          <button type="button" class="size-11 shrink-0 -mr-2 grid place-items-center rounded-lg hover:bg-white/12 cursor-pointer" :aria-label="session.theme === 'coop' ? 'ใช้ธีมมืด' : 'ใช้ธีมสว่าง'" @click="session.toggleTheme()">
             <svg viewBox="0 0 20 20" class="size-5" fill="currentColor" aria-hidden="true"><path v-if="session.theme === 'coop'" d="M16.500 12.600A7 7 0 017.400 3.500 7 7 0 1016.500 12.600z" /><g v-else><circle cx="10" cy="10" r="4" /><path d="M10 1.500v2.500M10 16v2.500M1.500 10H4M16 10h2.500M4 4l1.700 1.700M14.300 14.300L16 16M16 4l-1.700 1.700M5.700 14.300L4 16" stroke="currentColor" stroke-width="1.700" stroke-linecap="round" /></g></svg>
           </button>
       </div>
