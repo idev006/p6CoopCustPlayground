@@ -11,7 +11,7 @@ const ceHint = (s) => { const y = Number(s.slice(0, 4)); return y >= 2400 ? `ป
 export function payoutProblem(date, since) {
   if (!isDate(date)) return 'เลือกวันจ่ายเงินกู้'
   if (ceHint(date)) return ceHint(date)
-  if (date < since.slice(0, 10)) return 'วันที่อยากได้เงินผ่านไปแล้ว เลือกวันใหม่'
+  if (date < since.slice(0, 10)) return 'วันจ่ายเงินกู้ต้องตั้งแต่วันที่ส่งคำขอเป็นต้นไป เลือกวันใหม่'
   return date > addDays(since, MAX_AHEAD_DAYS) ? 'วันจ่ายเงินกู้ต้องไม่เกิน 1 ปีข้างหน้า' : ''
 }
 export function lastPaidProblem(date, payoutDate) {

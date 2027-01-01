@@ -33,7 +33,12 @@ const back = computed(() => (editing.value ? { to: to(DONE), label: 'สรุ�
 const nextLabel = computed(() => (!q.value ? 'ลองเล่น' : editing.value ? 'เสร็จแล้ว' : q.value.id === 'debt' && !draft.debts.length ? 'ไม่มีหนี้' : 'ถัดไป'))
 // เบี้ยและเกณฑ์อายุนับ ณ ปีที่รับเงิน ถ้าข้ามปีต้องบอก ไม่เช่นนั้นจะต่างจากหน้าลองเล่น
 const policies = usePolicy()
-const ageWarn = computed(() => (draft.errors.birthYear ? (m.birthYear > 2400 ? draft.errors.birthYear : '') : tooOldNote(m.birthYear, draft.plan.payoutDate, policies.policy)))
+// พิมพ์ครบสี่หลักหรือออกจากช่องแล้วจึงบอกว่าผิด ระหว่างพิมพ์ไม่ขัด
+const yearLeft = ref(false)
+watch(() => m.birthYear, () => { yearLeft.value = false }, { flush: 'sync' })
+const yearError = computed(() => (m.birthYear && (m.birthYear >= 1000 || yearLeft.value) ? draft.errors.birthYear : '') || err('birthYear'))
+const badYear = computed(() => q.value?.id === 'age' && !!m.birthYear && !!yearError.value)
+const ageWarn = computed(() => (draft.errors.birthYear ? '' : tooOldNote(m.birthYear, draft.plan.payoutDate, policies.policy)))
 const ageText = computed(() => { const y = yearBE(draft.plan.payoutDate); return `อายุ ${y - m.birthYear} ปี${y === yearBE(clock.today()) ? '' : ` ในปีที่รับเงิน (${y})`}` })
 // ไม่บังคับแก้ เพราะบางคนจ่ายหนี้เกินเงินเดือนจริง แต่ส่วนใหญ่มาจากพิมพ์ศูนย์เกินหรือขาด
 const doubt = computed(() => {
@@ -106,7 +111,7 @@ async function next() {
               </div>
             </div>
             <div v-else-if="q?.id === 'age'" class="grid gap-5">
-              <FieldRow label="ปีเกิด (พ.ศ.)" :error="err('birthYear')" :warn="ageWarn" :hint="m.birthYear > 2400 ? ageText : 'เช่น 2525'"><MoneyInput v-model="m.birthYear" plain unit="" :invalid="!!err('birthYear')" /></FieldRow>
+              <FieldRow label="ปีเกิด (พ.ศ.)" :error="yearError" :warn="ageWarn" :hint="m.birthYear > 2400 ? ageText : 'เช่น 2525'"><MoneyInput v-model="m.birthYear" plain unit="" :invalid="!!yearError" @commit="yearLeft = true" /></FieldRow>
               <fieldset :data-invalid="err('gender') ? '' : undefined">
                 <legend class="font-medium mb-1">เพศ</legend>
                 <div class="grid grid-cols-2 gap-3">
@@ -146,7 +151,7 @@ async function next() {
         </div>
       </div>
       <StepBar :back="back">
-        <p class="text-right leading-tight" :class="checked && left ? 'text-error font-medium' : 'muted'">{{ left ? `เหลืออีก ${left} ช่องที่ต้องกรอก` : '' }}</p>
+        <p class="text-right leading-tight" :class="(checked && left) || badYear ? 'text-error font-medium' : 'muted'">{{ badYear ? 'แก้ปีเกิดก่อน' : left ? `เหลืออีก ${left} ช่องที่ต้องกรอก` : '' }}</p>
         <template #next><button class="btn btn-primary">{{ nextLabel }}<Icon :name="editing ? 'check' : 'next'" /></button></template>
       </StepBar>
     </form>

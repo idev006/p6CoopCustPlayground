@@ -42,6 +42,8 @@ const asked = computed(() => calculateLoan(r.value.input))
 const input = computed(() => effectiveInput(r.value))
 const now = computed(() => calculateLoan(input.value))
 const gates = computed(() => evaluateGates(now.value, input.value))
+// เป้าหมายเป็นเรื่องที่ลูกค้าเลือกเอง ไม่ใช่เกณฑ์ของสหกรณ์
+const failed = computed(() => gates.value.filter((g) => !g.ok && g.id !== 'goal'))
 const journal = computed(() => buildJournal(now.value))
 const transfers = computed(() => buildTransfers(now.value, input.value.member.name))
 const blockers = computed(() => verifyBlockers(r.value))
@@ -109,7 +111,7 @@ async function record() { if (await run('record', 'บันทึกแล้�
 
         <section v-else class="panel">
           <div class="flex flex-wrap items-center justify-between gap-2"><h2>รายการลงบัญชี</h2><span class="badge badge-soft" :class="journal.balanced ? 'badge-success' : 'badge-error'">{{ journal.balanced ? 'เดบิตเท่ากับเครดิต' : 'ยอดไม่ดุล' }}</span></div>
-          <TableScroll label="รายการลงบัญชี" class="[&_table]:w-full [&_table]:min-w-max [&_:is(th,td)]:whitespace-nowrap [&_table]:text-sm [&_.r]:whitespace-nowrap [&_:is(th,td)]:p-2 [&_:is(th,td)]:border-b [&_:is(th,td)]:border-base-300 [&_th]:text-left [&_th]:font-semibold [&_.r]:text-right [&_.r]:tabular-nums"><JournalTable :journal="journal" /></TableScroll>
+          <TableScroll label="รายการลงบัญชี" class="[&_table]:w-full [&_table]:min-w-max [&_:is(th,td)]:whitespace-nowrap [&_table]:text-sm [&_.r]:whitespace-nowrap [&_:is(th,td)]:p-2 [&_:is(th,td)]:border-b [&_:is(th,td)]:border-base-300 [&_th]:text-left [&_th]:font-semibold [&_.r]:text-right [&_thead_th:nth-child(3)]:text-right [&_thead_th:nth-child(5)]:text-right [&_.r]:tabular-nums"><JournalTable :journal="journal" /></TableScroll>
           <h2 class="mt-6">โอนผ่าน KTB</h2>
           <TableScroll label="รายการโอนผ่าน KTB"><table class="data-table long-names num">
             <thead><tr><th>ผู้รับโอน</th><th class="col-text">รายการ</th><th>บาท</th></tr></thead>
@@ -121,14 +123,14 @@ async function record() { if (await run('record', 'บันทึกแล้�
       <aside class="grid gap-4 lg:sticky lg:top-4 min-w-0">
         <section class="panel">
           <h2>ผลหลังตรวจ</h2>
-          <TableScroll label="ผลหลังตรวจเทียบกับที่ลูกค้าส่ง"><table class="data-table num">
+          <TableScroll label="ผลหลังตรวจเทียบกับที่ลูกค้าส่ง"><table class="data-table tight num">
             <thead class="text-base-content"><tr><th></th><th class="text-right">ลูกค้า</th><th class="text-right">ตรวจแล้ว</th><th>ต่าง</th></tr></thead>
             <tbody><tr v-for="[label, k] in diff" :key="k"><th>{{ label }}</th><td class="text-right">{{ baht(val(asked, k)) }}</td><td class="text-right"><b class="font-semibold">{{ baht(val(now, k)) }}</b></td><td class="text-warning">{{ baht(val(asked, k)) === baht(val(now, k)) ? '' : signed(val(now, k) - val(asked, k)) }}</td></tr></tbody>
           </table></TableScroll>
           <p class="mt-2">เงินเดือนเหลือ <b class="font-semibold num">{{ pct(now.slipLeftPct) }}</b> {{ isStepped(now) ? 'ในช่วงที่ผ่อนสูงสุด ' : '' }}ผ่อนจบอายุ <b class="font-semibold num">{{ now.endAge }}</b></p>
           <p v-if="openingText(now)" class="mt-1 num">ให้ลูกค้า{{ openingText(now) }}</p>
           <p v-if="now.premiumNote" class="text-sm text-warning mt-1">{{ now.premiumNote }} ต้องใช้ใบคำนวณของสหประกันชีวิต</p>
-          <ul v-if="gates.some((g) => !g.ok && g.id !== 'goal')" class="mt-2 text-error"><li v-for="g in gates.filter((g) => !g.ok && g.id !== 'goal')" :key="g.id">ไม่ผ่าน: {{ g.label }}</li></ul>
+          <ul v-if="failed.length" class="mt-2 text-error"><li v-for="g in failed" :key="g.id">ไม่ผ่าน: {{ g.label }}</li></ul>
         </section>
         <section v-if="reviewing || r.status === 'verified'" class="panel grid gap-3">
           <FieldRow label="ผู้ตรวจ"><input class="input w-full h-11 text-base" :value="session.staffName" @change="session.setStaffName($event.target.value)" /></FieldRow>
@@ -155,6 +157,7 @@ async function record() { if (await run('record', 'บันทึกแล้�
     <ConfirmDialog ref="commit" title="บันทึกลงระบบ?" confirm="บันทึก" tone="btn-secondary" @confirm="record">
       <p>ระบบจะออกเลขที่สัญญาและล็อกตัวเลขชุดนี้ แก้ไขภายหลังไม่ได้</p>
       <p class="mt-2">ยอดกู้ <b class="font-semibold num">{{ satang(now.amount) }}</b> จ่ายสมาชิก <b class="font-semibold num">{{ satang(now.netCash) }}</b> บาท</p>
+      <div v-if="failed.length" class="mt-3 text-error"><p class="font-semibold">แผนนี้ยังไม่ผ่านเกณฑ์ {{ failed.length }} ข้อ</p><ul class="list-disc pl-5"><li v-for="g in failed" :key="g.id">{{ g.label }}</li></ul><p>ถ้าสหกรณ์อนุโลมแล้วจึงกดบันทึก</p></div>
     </ConfirmDialog>
   </StaffFrame>
 </template>

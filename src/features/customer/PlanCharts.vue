@@ -69,7 +69,7 @@ const yearsText = (x) => (Number.isInteger(x) ? `ผ่อน ${x} ปี` : ter
           <p v-if="row.id === 'after' && canPull" class="mt-2 num"><b class="font-semibold">{{ yearsText(now) }}</b> <span class="muted">ลากขอบแท่งไปทางซ้ายเพื่อจ่ายหนี้ต่อเดือนให้น้อยลง</span></p>
         </div>
       </div>
-      <TableScroll label="เงินเดือนแบ่งไปไหน"><table class="data-table num">
+      <TableScroll label="เงินเดือนแบ่งไปไหน"><table class="data-table tight num">
         <thead class="text-sm"><tr><th class="font-normal muted">บาทต่อเดือน</th><th v-for="row in salary.rows" :key="row.id" class="font-normal muted">{{ NAMES[row.id] }}</th></tr></thead>
         <tbody><tr v-for="p in PARTS" :key="p.k"><th><i class="inline-block size-3 rounded-sm mr-2" :style="{ background: p.color }"></i>{{ p.label }}</th><td v-for="row in salary.rows" :key="row.id" class="font-medium" :class="{ 'text-error': row[p.k] < 0 }">{{ row[p.k] < 0 ? `ขาด ${baht(-row[p.k])}` : baht(row[p.k]) }}</td></tr></tbody>
       </table></TableScroll>

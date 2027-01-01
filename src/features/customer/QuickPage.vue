@@ -50,7 +50,7 @@ const next = () => (draft.started ? replace.value.open() : go())
           </div>
           <div class="mt-3">
             <FieldRow v-if="f.by === 'months'" label="ผ่อนกี่งวด" :hint="`${policy.minYears * 12}–${q.tooOld ? policy.maxYears * 12 : q.max} งวด`" :error="q.overAge && !q.tooOld ? `อายุของคุณผ่อนได้ไม่เกิน ${q.max} งวด คำตอบจึงคิดที่ ${q.max} งวด` : ''"><MoneyInput v-model="f.months" plain unit="งวด" :min="policy.minYears * 12" :max="policy.maxYears * 12" /></FieldRow>
-            <FieldRow v-else label="ผ่อนไหวเดือนละ" hint="ระบบหาจำนวนงวดที่สั้นที่สุด ที่ทุกงวดไม่เกินนี้" :error="q.overBudget ? `ยังไม่พอ ผ่อนนานสุด ${q.max} งวด ต้องเดือนละ ${baht(r.installment)} บาท` : ''"><MoneyInput v-model="f.budget" /></FieldRow>
+            <FieldRow v-else label="ผ่อนไหวเดือนละ" hint="ระบบหาจำนวนงวดที่สั้นที่สุด ที่ทุกงวดไม่เกินนี้" :error="q.overBudget ? `ยังไม่พอ ต้องเดือนละ ${baht(q.need)} บาท คำตอบจึงคิดที่ยอดนี้` : ''"><MoneyInput v-model="f.budget" /></FieldRow>
           </div>
         </fieldset>
         <div class="border-t border-base-300 pt-4 grid gap-4">

@@ -34,6 +34,8 @@ describe('ระเบียบที่กรอกผิด บอกเป็
   })
   it('ชี้เฉพาะช่องที่ผิดพร้อมเหตุผล', () => {
     expect(bad({ interestRate: 0, shareRate: 100, maxEndAge: null })).toEqual({ interestRate: 'ต้องมากกว่า 0', shareRate: 'ต้องน้อยกว่า 100%', maxEndAge: 'กรอกตัวเลขในช่องนี้' })
+    expect(bad({ maxYears: 50, maxEndAge: 5, interestRate: 99 })).toEqual({ maxYears: 'ต้องไม่เกิน 20 ปี', maxEndAge: 'ต้องอย่างน้อย 50 ปี', interestRate: 'ต้องไม่เกิน 20%' })
+    expect(bad({ maxYears: 12.5, maxEndAge: 150 })).toEqual({ maxYears: 'กรอกเป็นปีเต็ม', maxEndAge: 'ต้องไม่เกิน 80 ปี' })
     expect(bad({ maxLoan: 50000, maxYears: 1 })).toEqual({ maxLoan: 'ต้องมากกว่าวงเงินขั้นต่ำ 50,000 บาท', maxYears: 'ต้องอย่างน้อย 2 ปี' })
   })
 })

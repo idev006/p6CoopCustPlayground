@@ -114,10 +114,14 @@
 /* ตารางข้อมูล ใช้คู่กับ ui/TableScroll.vue: หนึ่งแถวหนึ่งบรรทัดเสมอ คอลัมน์แรกค้างไว้ตอนเลื่อน */
 @layer components {
   .table-scroll { overflow: auto; width: 0; min-width: 100%; overscroll-behavior-x: contain; } /* width 0 = ตารางกว้างไม่ดันหน้าให้ล้น */
-  .table-more { position: absolute; inset: 0 0 0 auto; width: .9rem; pointer-events: none; background: linear-gradient(to right, transparent, color-mix(in oklab, var(--color-base-content) 14%, transparent)); }
+  .table-more { position: absolute; z-index: 3; inset: 0 0 0 auto; width: 3rem; pointer-events: none; background: linear-gradient(to right, transparent, var(--color-base-100) 85%); /* เลขที่ถูกตัดต้องจางหาย ไม่ใช่ดูเป็นเลขอื่น */ }
   .data-table { width: 100%; min-width: max-content; border-collapse: separate; border-spacing: 0; font-size: .875rem; line-height: 1.5; font-variant-numeric: tabular-nums; }
   .data-table :is(th, td) { padding: .45rem .7rem; white-space: nowrap; text-align: right; min-width: 6rem; border-bottom: 1px solid var(--color-base-300); }
   .data-table :is(th, td):first-child { position: sticky; left: 0; z-index: 1; padding-left: 0; min-width: 0; text-align: left; background: var(--color-base-100); }
+  /* ตารางคอลัมน์น้อย ให้พอดีจอมือถือโดยไม่ต้องเลื่อน */
+  .data-table.tight :is(th, td) { min-width: 0; padding-inline: .5rem; }
+  .data-table.tight :is(th, td):first-child { padding-left: 0; }
+  .data-table.tight :is(th, td):last-child { padding-right: 0; }
   .data-table tbody th { font-weight: 400; }
   .data-table thead :is(th, td) { font-weight: 600; }
   .data-table .col-text { text-align: left; }

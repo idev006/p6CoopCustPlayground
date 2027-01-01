@@ -40,7 +40,7 @@ describe('ลูกค้าส่ง → ตรวจ → บันทึก', 
     await expect(svc.record(id, staff)).rejects.toThrow()
   })
   it('ผ่อนหลายช่วงที่ใช้ไม่ได้ ส่งไม่ได้ ที่ใช้ได้ถูกแช่แข็งไปกับสัญญา', async () => {
-    await expect(svc.submit(input({ payoutDate: '2026-11-30' }), customer)).rejects.toThrow('ผ่านไปแล้ว')
+    await expect(svc.submit(input({ payoutDate: '2026-11-30' }), customer)).rejects.toThrow('ตั้งแต่วันที่ส่งคำขอ')
     await expect(svc.submit(input({ tryRate: 0.04 }), customer)).rejects.toThrow('อัตราดอกเบี้ยที่ลองเอง')
     await expect(svc.submit(input({ steps: [{ amount: 100, months: 12 }] }), customer)).rejects.toThrow('ช่วงผ่อนที่ 1')
     const { id } = await svc.submit(input({ steps: [{ amount: 4000, months: 24 }] }), customer)

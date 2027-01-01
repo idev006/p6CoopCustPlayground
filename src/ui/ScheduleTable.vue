@@ -23,7 +23,7 @@ const last = computed(() => rows.value[rows.value.length - 1])
       <button type="button" class="btn join-item" :class="{ 'btn-primary': !monthly }" :aria-pressed="!monthly" @click="monthly = false">รายปี</button>
       <button type="button" class="btn join-item" :class="{ 'btn-primary': monthly }" :aria-pressed="monthly" @click="monthly = true">รายงวด</button>
     </div>
-    <TableScroll label="ตารางผ่อน" class="max-h-[28rem]">
+    <TableScroll label="ตารางผ่อน" :class="{ 'max-h-[28rem]': monthly }">
       <table class="data-table num">
         <thead class="text-base-content sticky top-0 z-2 [&_th]:bg-base-100"><tr><th>{{ monthly ? 'งวด' : 'ปีที่' }}</th><th v-if="monthly" class="col-text">วันที่</th><th>{{ monthly ? 'ค่างวด' : 'จ่ายทั้งปี' }}</th><th>ดอกเบี้ย</th><th>เงินต้น</th><th>คงเหลือ</th></tr></thead>
         <tbody v-if="monthly"><tr v-if="opening"><td>ก่อนงวด 1</td><td class="col-text">{{ thaiDate(installmentDate(payoutDate, 0)) }}</td><td class="font-semibold">{{ satang(opening) }}</td><td>{{ satang(opening) }}</td><td>0.00</td><td>{{ satang(result.amount) }}</td></tr><tr v-for="r in rows" :key="r.no"><td>{{ r.no }}</td><td class="col-text">{{ thaiDate(installmentDate(payoutDate, r.no)) }}</td><td class="font-semibold">{{ satang(r.payment) }}</td><td>{{ satang(r.interest) }}</td><td>{{ satang(r.principal) }}</td><td>{{ satang(r.after) }}</td></tr></tbody>
