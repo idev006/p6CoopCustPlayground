@@ -29,6 +29,7 @@ export function quickQuote(q, { policy, today, payoutDate }) {
   const tooOld = ageMax < min
   const max = Math.max(min, ageMax)
   const known = age != null && !!q.gender // เบี้ยขึ้นกับอายุและเพศ ไม่รู้ก็ไม่เดา
+  const premiumWhy = known ? '' : yearError || `${age == null ? (q.gender ? 'กรอกปีเกิด' : 'กรอกปีเกิดกับเพศ') : 'เลือกเพศ'} เพื่อรู้ยอดนี้`
   const calc = (months) => {
     const p = quickParts(q, months)
     return calculateLoan({ ...p, policy, plan: { ...p.plan, payoutDate, insuranceMode: 'full', steps: [], ...(known ? {} : { premiumOverride: 0 }) } })
@@ -45,5 +46,5 @@ export function quickQuote(q, { policy, today, payoutDate }) {
   if (!result) for (need = levelPay(q.amount, max, policy); !(result = within(need)); ) need += policy.roundStep || 100
   const options = []
   for (let y = policy.minYears; y * 12 <= max; y++) if ([2, 3, 5, 7, 10, 12, 15, 20].includes(y) || y * 12 === max) options.push(calc(y * 12))
-  return { result, options, known, yearError, tooOld, max, overAge: q.by !== 'budget' && asked > max, overBudget: need != null, need }
+  return { result, options, known, premiumWhy, yearError, tooOld, max, overAge: q.by !== 'budget' && asked > max, overBudget: need != null, need }
 }

@@ -1,17 +1,17 @@
 <script setup>
 // คำถามแรกของลูกค้า: เสียเบี้ยเท่าไร ต้องมีหุ้นเท่าไร ได้เงินกลับไปเท่าไร เรียงเป็นใบเสร็จ บวกลบตามได้
 import { computed } from 'vue'
-import { baht, openingText, thaiDate } from '../../ui/format.js'
+import { baht, openingText, thaiDate, topUpText } from '../../ui/format.js'
 import Icon from '../../ui/Icon.vue'
 import TweenNumber from '../../ui/TweenNumber.vue'
-const props = defineProps({ result: Object, premiumUnknown: Boolean })
+const props = defineProps({ result: Object, premiumUnknown: String })
 const r = computed(() => props.result)
 const whole = (n) => Math.round(n)
 const rounded = computed(() => whole(r.value.amount) - whole(r.value.ownPayoff + r.value.externalPayoff) - whole(r.value.sharesToBuy) - whole(r.value.premium) !== whole(r.value.netCash))
 const lines = computed(() => [
   { id: 'debts', icon: 'receipt', color: 'var(--coin-debts)', label: 'ปิดหนี้เดิม', amount: r.value.ownPayoff + r.value.externalPayoff, note: r.value.closing[0]?.id === 'quick' ? 'หักจากเงินกู้ไปปิดให้' : r.value.closing.length ? `${r.value.closing.length} ก้อน หักจากเงินกู้ไปปิดให้` : 'ไม่ได้เลือกปิดหนี้' },
   { id: 'shares', icon: 'building', color: 'var(--coin-shares)', label: 'ซื้อหุ้นเพิ่ม', amount: r.value.sharesToBuy, note: `ต้องมีหุ้น ${baht(r.value.requiredShares)} (${+(r.value.shareRate * 100).toFixed(2)}% ของเงินกู้) ${r.value.sharesToBuy ? `มีแล้ว ${baht(r.value.requiredShares - r.value.sharesToBuy)}` : 'คุณมีครบแล้ว'}` },
-  { id: 'premium', icon: 'umbrella', color: 'var(--coin-premium)', label: 'เบี้ยประกันชีวิต', amount: r.value.premium, note: props.premiumUnknown ? 'กรอกปีเกิดกับเพศ เพื่อรู้ยอดนี้' : r.value.premium ? `จ่ายครั้งเดียว คุ้มครอง ${r.value.coverYears} ปี${r.value.premiumNote && !r.value.premiumIsQuote ? ' ยังไม่แน่นอน' : ''}` : 'ไม่ต้องทำเพิ่ม' },
+  { id: 'premium', icon: 'umbrella', color: 'var(--coin-premium)', label: 'เบี้ยประกันชีวิต', amount: r.value.premium, note: props.premiumUnknown ? props.premiumUnknown : r.value.topUp ? `${r.value.premium ? `จ่ายครั้งเดียว คุ้มครอง ${r.value.coverYears} ปี ` : ''}${topUpText(r.value)}` : r.value.premium ? `จ่ายครั้งเดียว คุ้มครอง ${r.value.coverYears} ปี${r.value.premiumNote && !r.value.premiumIsQuote ? ' ยังไม่แน่นอน' : ''}` : 'ไม่ต้องทำเพิ่ม' },
 ])
 </script>
 <template>

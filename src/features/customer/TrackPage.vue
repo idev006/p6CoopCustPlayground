@@ -7,7 +7,7 @@ import { isRecalled, STATUS } from '../../domain/workflow.js'
 import { checklistOf, correctionsOf, effectiveInput } from '../../application/loanRequests.js'
 import { useDraft } from '../../stores/draft.js'
 import { useRequests } from '../../stores/requests.js'
-import { isStepped, itemText, openingText, payText, termText, baht, thaiDateTime } from '../../ui/format.js'
+import { isStepped, itemText, openingText, payText, termText, baht, thaiDateTime, topUpText } from '../../ui/format.js'
 import { useToast } from '../../ui/useToast.js'
 import ConfirmDialog from '../../ui/ConfirmDialog.vue'
 import Confetti from '../../ui/Confetti.vue'
@@ -87,6 +87,7 @@ const fix = () => (risk.value ? replace.value.open() : edit())
           </table></TableScroll>
           <div v-if="final && corrected.length" class="mt-3"><p class="font-medium">ตัวเลขที่เจ้าหน้าที่แก้ตามเอกสาร</p><ul class="num"><li v-for="c in corrected" :key="c.id">{{ c.label }} จาก {{ say(c, c.from) }} เป็น {{ say(c, c.to) }}</li></ul></div>
           <p v-for="d in final ? found : []" :key="d.id" class="mt-2 num">เจ้าหน้าที่พบหนี้เพิ่ม: {{ nameOfDebt(d) }} คงเหลือ {{ baht(d.balance) }} ส่งเดือนละ {{ baht(d.monthly) }} บาท</p>
+          <p v-if="topUpText(final ?? mine)" class="mt-2 num">{{ topUpText(final ?? mine) }}</p>
           <p v-if="openingText(final ?? mine)" class="mt-2 num">{{ openingText(final ?? mine) }}</p>
         </section>
         </div>

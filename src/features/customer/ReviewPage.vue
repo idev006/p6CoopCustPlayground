@@ -3,7 +3,7 @@ import { clock } from '../../container.js'
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { buildChecklist, isPhone, missingItems } from '../../domain/verification.js'
-import { inputProblems } from '../../application/inputProblems.js'
+import { inputProblems, payoutProblem } from '../../application/inputProblems.js'
 import { useDraft } from '../../stores/draft.js'
 import { useRequests } from '../../stores/requests.js'
 import { baht, earlyText, lastPayText, leftText, termText, thaiDate } from '../../ui/format.js'
@@ -31,6 +31,8 @@ const missing = computed(() => missingItems(items.value))
 const today = clock.today()
 const phoneOk = computed(() => isPhone(draft.member.phone))
 const blocked = computed(() => (r.value.netCash < 0 ? 'เงินกู้ยังไม่พอ กลับไปปรับก่อน' : draft.plan.tryRate != null ? 'แผนนี้ใช้ดอกเบี้ยที่ลองเอง' : inputProblems(draft.input, today)[0] ?? ''))
+const dateIssue = computed(() => payoutProblem(draft.plan.payoutDate, today))
+function toDate() { const el = document.getElementById('payout-date'); el?.scrollIntoView({ block: 'center' }); el?.focus({ preventScroll: true }) }
 async function send() {
   const actor = { role: 'customer', name: draft.member.name }
   const saved = await attempt(() => (draft.editingId ? requests.run('resubmit', draft.editingId, draft.input, actor) : requests.run('submit', draft.input, actor)))
@@ -45,7 +47,7 @@ async function send() {
       <p v-if="waiting" role="status" class="rounded-box bg-warning text-warning-content p-4">คุณส่งคำขอ {{ waiting.id }} ไปแล้ว และเจ้าหน้าที่ยังทำไม่เสร็จ ถ้าส่งอีกจะเป็นคำขอใหม่อีกใบ <router-link :to="`/track/${waiting.id}`" class="underline underline-offset-4 font-medium whitespace-nowrap">ดูคำขอเดิม</router-link></p>
       <div v-if="draft.plan.tryRate != null" role="alert" class="rounded-box bg-warning text-warning-content p-4 flex flex-wrap items-center justify-between gap-3 num"><p>แผนนี้คิดดอกเบี้ย {{ +(r.interestRate * 100).toFixed(2) }}% ที่คุณลองเอง ส่งได้เฉพาะอัตราของสหกรณ์</p><button type="button" class="btn" @click="draft.plan.tryRate = null">ใช้ {{ +(draft.input.policy.interestRate * 100).toFixed(2) }}% ของสหกรณ์</button></div>
       <p class="rounded-box border-2 border-warning p-4"><b class="font-semibold">รุ่นทดลอง</b> คำขอเก็บอยู่ในเบราว์เซอร์นี้เท่านั้น ยังไม่ส่งถึงสหกรณ์จริง</p>
-      <div v-if="blocked" ref="why" role="alert" class="rounded-box bg-error text-error-content p-4 scroll-mt-4"><b class="font-semibold">ยังส่งไม่ได้</b> {{ blocked }} <router-link to="/play" class="underline underline-offset-4 font-medium whitespace-nowrap">กลับไปแก้แผน</router-link></div>
+      <div v-if="blocked" ref="why" role="alert" class="rounded-box bg-error text-error-content p-4 scroll-mt-4"><b class="font-semibold">ยังส่งไม่ได้</b> {{ blocked }} <button v-if="blocked === dateIssue" type="button" class="underline underline-offset-4 font-medium whitespace-nowrap cursor-pointer" @click="toDate">ไปที่ช่องวันที่</button><router-link v-else to="/play" class="underline underline-offset-4 font-medium whitespace-nowrap">กลับไปแก้แผน</router-link></div>
       <section class="panel">
         <h1 class="!text-2xl sm:!text-3xl">กู้ {{ baht(r.amount) }} บาท ผ่อน {{ termText(r.years) }} {{ r.stages.length > 1 ? 'เริ่มเดือนละ' : 'เดือนละ' }} {{ baht(r.installment) }} บาท</h1>
         <StageTable :result="r" class="mt-2" />
@@ -70,7 +72,7 @@ async function send() {
           <FieldRow label="เลขสมาชิก"><input v-model="draft.member.memberNo" class="input w-full h-11 text-base" /></FieldRow>
           <FieldRow label="ผู้ค้ำคนที่ 1" hint="ยศ ชื่อ-สกุล"><input v-model="draft.member.guarantor1" class="input w-full h-11 text-base" /></FieldRow>
           <FieldRow label="ผู้ค้ำคนที่ 2" hint="ยศ ชื่อ-สกุล"><input v-model="draft.member.guarantor2" class="input w-full h-11 text-base" /></FieldRow>
-          <FieldRow label="วันที่อยากได้เงิน" :hint="thaiDate(draft.plan.payoutDate)"><DateInput v-model="draft.plan.payoutDate" :min="today" /></FieldRow>
+          <FieldRow label="วันที่อยากได้เงิน" :error="dateIssue && `${thaiDate(draft.plan.payoutDate)} ใช้ไม่ได้ ${dateIssue}`" :hint="thaiDate(draft.plan.payoutDate)"><DateInput id="payout-date" :class="{ 'input-error': dateIssue }" v-model="draft.plan.payoutDate" :min="today" /></FieldRow>
         </div>
       </section>
       <section class="panel">

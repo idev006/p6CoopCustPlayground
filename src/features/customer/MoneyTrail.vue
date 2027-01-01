@@ -3,7 +3,7 @@
 import { computed } from 'vue'
 import { DEBT_TYPES } from '../../domain/loan.js'
 import { installmentDate } from '../../domain/schedule.js'
-import { baht, isStepped, peakOf, satang, stagesOf, thaiDate } from '../../ui/format.js'
+import { baht, isStepped, peakOf, satang, stagesOf, thaiDate, topUpText } from '../../ui/format.js'
 const props = defineProps({ result: Object })
 const ratePct = computed(() => (r.value.interestRate == null ? null : +(r.value.interestRate * 100).toFixed(2)))
 const r = computed(() => props.result)
@@ -35,6 +35,7 @@ const slip = computed(() => [
         <div class="flex justify-between gap-4 py-2 font-semibold text-lg"><dt>{{ foot }}</dt><dd class="num shrink-0" :class="total < 0 ? 'text-error' : ''">{{ satang(Math.abs(total)) }}</dd></div>
       </dl>
       <p v-if="title.startsWith('เงินกู้') && r.premium && r.premium === r.premiumTable" class="text-sm muted">เบี้ยก่อนลด {{ satang(r.premiumGross) }} ส่วนลด {{ satang(r.premiumDiscount) }} คิดจากทุนประกัน {{ satang(r.insuredCapital) }} บาท ที่อายุ {{ r.age }} ปี (ปีที่รับเงินลบปีเกิด)</p>
+      <p v-if="title.startsWith('เงินกู้') && r.topUp" class="text-sm muted">ทุนที่ต้องมี {{ satang(r.capital) }} บาท (วงเงินกู้ลบหุ้นที่ซื้อเพิ่ม) {{ topUpText(r) }}</p>
       <p v-if="title.startsWith('เงินกู้') && r.premiumNote && !r.premiumIsQuote" class="text-sm text-warning">เบี้ยประกันยังไม่แน่นอน: {{ r.premiumNote }} เจ้าหน้าที่จะขอใบคำนวณให้</p>
       <p v-if="title.startsWith('สลิป') && r.selfPaidLeft" class="text-sm muted">ยังมีหนี้ที่จ่ายเองนอกสลิปอีกเดือนละ {{ satang(r.selfPaidLeft) }} เหลือใช้จริง {{ satang(r.pocketLeft) }} บาท</p>
     </div>

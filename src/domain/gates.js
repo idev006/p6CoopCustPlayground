@@ -17,18 +17,21 @@ function easeFix(result, { plan, policy }, spare) {
   if (result.months < Math.min(policy.maxYears, policy.maxEndAge - result.age) * 12) ways.push('ผ่อนนานขึ้น')
   if (result.netCash - spare >= 10000 && result.amount > policy.minLoan) ways.push('ลดวงเงิน')
   if (result.staying.length) ways.push('ปิดหนี้ที่ยังเหลือด้วย')
-  return ways.length ? ways.join(' หรือ ') : 'ปรึกษาเจ้าหน้าที่ แผนนี้ผ่อนนานสุดและกู้พอดีแล้ว'
+  if (ways.length) return ways.join(' หรือ ')
+  return result.netCash < 0 ? 'ปรึกษาเจ้าหน้าที่ ผ่อนนานสุดแล้วเงินเดือนก็ยังไม่พอ' : 'ปรึกษาเจ้าหน้าที่ แผนนี้ผ่อนนานสุดและกู้พอดีแล้ว'
 }
 
 export function evaluateGates(result, { plan, policy }) {
   const wantCash = plan.goal === 'cash' ? nn(plan.wantCash) : 0
   const min = (policy.minYears ?? 2) * 12, max = policy.maxYears * 12
   const ease = easeFix(result, { plan, policy }, wantCash)
+  // กู้เพิ่มให้พอปิดหนี้ = ค่างวดสูงขึ้น ถ้าเงินเดือนไม่พออยู่แล้วและไม่มีทางผ่อนเบาลง อย่าแนะนำให้กู้เพิ่ม
+  const stuck = ease.startsWith('ปรึกษา') && (result.slipLeftPct < policy.minSalaryLeftPct || result.pocketLeft <= 0)
   const inRange = result.months >= min && result.months <= max
   const gates = [
     {
       id: 'cash', label: result.closing.length ? 'เงินกู้พอปิดหนี้ที่เลือก' : 'เงินกู้พอค่าหุ้นและประกัน',
-      ok: result.netCash >= 0, fix: 'กดปุ่ม “กู้แค่พอดี” ในหน้าลองเล่น หรือเลือกปิดหนี้น้อยลง', value: result.netCash, unit: 'baht',
+      ok: result.netCash >= 0, fix: stuck ? `${result.closing.length ? 'เลือกปิดหนี้น้อยลง หรือ' : ''}ปรึกษาเจ้าหน้าที่ กู้เพิ่มแล้วเงินเดือนจะยิ่งไม่พอ` : 'กดปุ่ม “กู้แค่พอดี” ในหน้าลองเล่น หรือเลือกปิดหนี้น้อยลง', value: result.netCash, unit: 'baht',
     },
     {
       id: 'salary', label: `เงินเดือนเหลืออย่างน้อย ${policy.minSalaryLeftPct}%`,

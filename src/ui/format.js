@@ -41,3 +41,6 @@ export const gateValue = (g) => ({
 }[g.unit])
 /** ดอกเบี้ยช่วงแรกที่ระเบียบให้เก็บแยก ว่าง = ไม่มี */
 export const openingText = (r) => (r.openingInterest ? `จ่ายดอกเบี้ยช่วงแรก ${r.openingDays} วัน แยกอีก ${satang(r.openingInterest)} บาท วันที่ ${thaiDate(installmentDate(r.payoutDate, 0))} ก่อนเริ่มผ่อนงวดที่ 1` : '')
+
+/** เบี้ยถูกลงเพราะใช้ประกันเดิมต่อ ต้องบอกทุกหน้าที่แสดงเบี้ย เพราะยอดนี้เปลี่ยนได้ถ้าประกันเดิมหมดอายุ */
+export const topUpText = (r) => (r.topUp ? `ใช้ประกันเดิมทุน ${baht(r.existingCapital)} ต่อ ${r.insuredCapital ? `ทำเพิ่มทุน ${baht(r.insuredCapital)}` : 'ไม่ต้องทำเพิ่ม'} ให้เจ้าหน้าที่ดูวันหมดอายุประกันเดิมด้วย` : '')

@@ -76,7 +76,7 @@ const next = () => (draft.started ? replace.value.open() : go())
           <p class="mt-3 w-fit rounded-lg bg-[#ffd98a] text-[#3d2a00] px-3 py-1 font-semibold num">ดอกเบี้ยรวม {{ baht(r.totalInterest) }}</p>
           <p v-if="q.tooOld" class="mt-2 font-medium text-[#ffd98a]">อายุ {{ r.age }} ปี เกินเกณฑ์แม้ผ่อนสั้นที่สุด ให้ปรึกษาเจ้าหน้าที่</p>
           <p v-if="q.known && r.premiumNote" class="mt-2 text-[#ffd98a]">เบี้ยประกันยังไม่แน่นอน: {{ r.premiumNote }}</p>
-          <LoanReceipt class="mt-4" :result="r" :premium-unknown="!q.known" />
+          <LoanReceipt class="mt-4" :result="r" :premium-unknown="q.premiumWhy" />
         </div>
         <div class="panel">
           <h2>ถ้าผ่อนสั้นหรือยาวกว่านี้</h2>

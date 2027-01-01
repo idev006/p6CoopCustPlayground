@@ -27,7 +27,7 @@ export const isRecalled = (r) => r?.status === 'returned' && r.history.at(-1).ac
 
 export function transition(request, action, actor, at, note = '') {
   if (!can(action, request.status, actor.role)) {
-    throw new Error(`ทำรายการ "${action}" ไม่ได้ในสถานะ "${STATUS[request.status]?.label}"`)
+    throw new Error(`คำขอนี้เปลี่ยนสถานะเป็น “${STATUS[request.status]?.label}” แล้ว ดูข้อมูลล่าสุดก่อนทำต่อ`)
   }
   const { to } = TRANSITIONS[action]
   return { ...request, status: to, history: [...request.history, { action, to, by: actor.name, role: actor.role, at, note }] }
